@@ -1,0 +1,98 @@
+{
+  "name": "rerun247-desktop",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Rerun 24/7 as a Windows app: the same service, with a window, a tray icon and its own ffmpeg",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"lib/*.test.js\"",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "LuckoftheLefty",
+  "build": {
+    "appId": "app.rerun247.desktop",
+    "productName": "Rerun247",
+    "copyright": "Copyright (c) 2026 LuckoftheLefty",
+    "asar": false,
+    "directories": {
+      "output": "../dist/desktop"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "icon.png",
+      "lib/**/*.js",
+      "!lib/**/*.test.js"
+    ],
+    "extraResources": [
+      {
+        "from": "../src",
+        "to": "service/src",
+        "filter": [
+          "**/*.js",
+          "!**/*.test.js"
+        ]
+      },
+      {
+        "from": "../public",
+        "to": "service/public"
+      },
+      {
+        "from": "../assets",
+        "to": "service/assets"
+      },
+      {
+        "from": "service-package.json",
+        "to": "service/package.json"
+      },
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE.txt"
+      },
+      {
+        "from": "../THIRD_PARTY_NOTICES.md",
+        "to": "THIRD_PARTY_NOTICES.txt"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Rerun247-Setup-${version}.${ext}",
+      "shortcutName": "Rerun247",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "luckofthelefty",
+        "repo": "Rerun247",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "homepage": "https://github.com/luckofthelefty/Rerun247",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/luckofthelefty/Rerun247.git"
+  }
+}

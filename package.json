@@ -1,0 +1,30 @@
+{
+  "name": "rerun247",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Run a 24/7 rerun channel on Twitch from your own VODs",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test \"src/**/*.test.js\"",
+    "smoke": "node scripts/smoke.mjs",
+    "sim:chat": "node --experimental-websocket scripts/chat-sim.mjs",
+    "sim:alerts": "node scripts/alerts-sim.mjs",
+    "pack:kit": "node scripts/pack-kit.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "bootstrap": "^5.3.9",
+    "bootstrap-icons": "^1.13.2",
+    "ffmpeg-static": "^5.3.0"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "homepage": "https://github.com/luckofthelefty/Rerun247",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/luckofthelefty/Rerun247.git"
+  }
+}

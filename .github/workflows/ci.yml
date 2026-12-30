@@ -1,0 +1,28 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      # install, not ci: the lockfile is written on Windows
+      - run: npm install
+      - name: Unit tests
+        run: npm test
+      - name: Smoke test (test clips through the real pipeline into a file)
+        run: npm run smoke
+      - name: Chat bot against a stand-in Twitch
+        run: npm run sim:chat
+      - name: Alerts against stand-ins
+        run: npm run sim:alerts
+      - name: Windows app rules
+        working-directory: desktop
+        run: node --test "lib/*.test.js"

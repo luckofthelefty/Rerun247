@@ -1,0 +1,22 @@
+# Rerun 24/7 for a PC with Docker Desktop. Nothing here needs editing: start.bat asks for the
+# folder of videos the first time and writes it to the file .env beside this one.
+services:
+  rerun247:
+    build:
+      context: .
+      args:
+        WITH_YTDLP: "0"             # yt-dlp is optional; the Sources tab can install it later
+    image: rerun247
+    container_name: rerun247
+    restart: unless-stopped         # starts again when Docker Desktop starts
+    ports:
+      # This PC only. To open the page from a phone or another PC at home, put the line
+      # LISTEN=0.0.0.0 in the file .env, run start.bat again, and set a password on the page.
+      - "${LISTEN:-127.0.0.1}:8780:8780"
+    volumes:
+      - ./data:/data                # settings and sign-ins; keep this folder when updating
+      - type: bind                  # the videos, read only: nothing here can change or delete them
+        source: ${VIDEOS:-./videos}
+        target: /media
+        read_only: true
+    stop_grace_period: 20s

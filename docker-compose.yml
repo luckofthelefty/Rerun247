@@ -1,0 +1,25 @@
+# Rerun 24/7 on a Linux machine with Docker (a home server, a NAS, a mini PC).
+# For a Windows PC with Docker Desktop use the kit instead (kit/, or the zip on the
+# releases page): it needs no editing.
+services:
+  rerun247:
+    build: .
+    image: rerun247
+    container_name: rerun247
+    restart: unless-stopped
+    ports:
+      - "8780:8780"                 # the control page; set a password on it (Settings)
+    environment:
+      TZ: America/New_York          # schedule times and stream dates go by this clock
+      # ADMIN_PASSWORD: choose-one  # asks for a password on the control page
+    volumes:
+      - ./data:/data                # settings, the Twitch sign-in and the downloaded videos
+      # Folders of videos, read only: nothing here can change or delete them. Each is added
+      # on the Sources tab by its path inside the container (/media/...).
+      - ./videos:/media/videos:ro
+      # - /path/to/recordings:/media/recordings:ro
+    # The Intel graphics chip, for the Quick Sync encoder (Settings, Encoder). Leave it out
+    # on a machine without one.
+    # devices:
+    #   - /dev/dri:/dev/dri
+    stop_grace_period: 20s

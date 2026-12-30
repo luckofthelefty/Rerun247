@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" data-bs-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rerun 24/7</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="vendor/bootstrap.min.css">
+<link rel="stylesheet" href="vendor/bootstrap-icons.min.css">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<nav class="navbar navbar-expand-md border-bottom sticky-top">
+  <div class="container-fluid page">
+    <span class="navbar-brand">Rerun 24/7</span>
+    <div class="d-flex align-items-center gap-2 gap-md-3 ms-auto order-md-last py-2 py-md-0">
+      <button type="button" class="btn btn-sm btn-plain theme-button" id="theme"><i class="bi bi-moon" aria-hidden="true"></i></button>
+      <div class="btn-group btn-group-sm view-switch" id="view-switch" role="group" aria-label="How much of the page is shown">
+        <button type="button" class="btn btn-plain" data-view="basic" aria-pressed="true">Basic</button>
+        <button type="button" class="btn btn-plain" data-view="advanced" aria-pressed="false">Advanced</button>
+      </div>
+      <span id="pill" class="state state-off">Loading</span>
+      <button id="power" type="button" class="btn btn-primary" hidden></button>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menu" aria-controls="menu" aria-expanded="false" aria-label="Menu">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+    </div>
+    <div class="collapse navbar-collapse" id="menu">
+      <ul class="navbar-nav me-auto" id="tabs">
+        <li class="nav-item"><a class="nav-link active" href="#air" data-tab="air">On air</a></li>
+        <li class="nav-item"><a class="nav-link" href="#schedule" data-tab="schedule">Schedule</a></li>
+        <li class="nav-item"><a class="nav-link" href="#library" data-tab="library" id="tab-library">Library</a></li>
+        <li class="nav-item adv"><a class="nav-link" href="#sources" data-tab="sources">Sources</a></li>
+        <li class="nav-item"><a class="nav-link" href="#chat" data-tab="chat">Chat</a></li>
+        <li class="nav-item"><a class="nav-link" href="#settings" data-tab="settings">Settings</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<main class="container-fluid page py-4">
+  <section id="air"></section>
+  <section id="schedule" hidden></section>
+  <section id="sources" hidden></section>
+  <section id="library" hidden></section>
+  <section id="chat" hidden></section>
+  <section id="settings" hidden></section>
+</main>
+
+<div class="modal fade" id="modal" tabindex="-1" aria-labelledby="modal-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title fs-6" id="modal-title"></h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-footer" id="modal-foot"></div>
+    </div>
+  </div>
+</div>
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="panel" aria-labelledby="panel-title">
+  <div class="offcanvas-header border-bottom">
+    <h2 class="offcanvas-title fs-6" id="panel-title"></h2>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  <div class="offcanvas-body" id="panel-body"></div>
+</div>
+
+<div class="toast-container position-fixed bottom-0 start-50 translate-middle-x p-3">
+  <div id="toast" class="toast align-items-center" role="status" aria-live="polite" aria-atomic="true">
+    <div class="d-flex">
+      <div class="toast-body" id="toast-text"></div>
+      <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/bootstrap.bundle.min.js"></script>
+<script src="app.js"></script>
+<script src="simple.js"></script>
+</body>
+</html>

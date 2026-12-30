@@ -1,0 +1,6 @@
+data
+videos
+.env
+*.bat
+*.txt
+*.zip

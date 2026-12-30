@@ -1,0 +1,41 @@
+name: Something is not working
+description: The stream stopped, a video will not play, a setting does nothing
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. **Never paste your stream key, a password or a Discord webhook address here.** Logs do not contain them, but look before you paste.
+  - type: dropdown
+    id: how
+    attributes:
+      label: How do you run it?
+      options:
+        - The Windows app
+        - Docker Desktop on Windows (the kit)
+        - Docker on Linux
+        - From source
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The Windows app shows it in the menu of its icon by the clock. For the kit, the name of the zip you downloaded.
+      placeholder: "0.2.0"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: The log around that time
+      description: |
+        Windows app: right-click its icon by the clock, "Open the folder with the log", and paste the last lines of service.log.
+        Kit: double-click save-log.bat and paste from the file it writes.
+        Otherwise: the Log card at the bottom of the On air tab (Advanced view).
+      render: text

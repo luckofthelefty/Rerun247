@@ -1,0 +1,401 @@
+/* Bootstrap 5 does the work. This file sets the colors, the type and the parts Bootstrap has
+   no class for. The look is paper and ink: one off-white (or, in dark mode, one warm black),
+   sections told apart by a heading with a rule under it in place of boxes, square corners,
+   and no color but ink until something needs saying (good, warning, bad). No shadows, no
+   gradients. Every color has a name here; the rest of the file, and Bootstrap's own parts,
+   go by them. Light is the page as it stands; dark is the same ink and paper the other way
+   round (theme.js picks, from the button at the top or from the system). */
+:root {
+  --page: #f6f4ef;
+  --surface: #f6f4ef;
+  --raised: #ffffff;
+  --sunken: #ffffff;
+  --well: #eceae3;
+  --hover: #eceae3;
+  --pressed: #e1dfd6;
+  --line: #d8d5cb;
+  --line-strong: #8e8b82;
+  --ink: #191917;
+  --soft: #3d3c38;
+  --muted: #64625c;
+  --faint: #8a877f;
+  --accent: #191917;
+  --accent-strong: #000000;
+  --on-accent: #f6f4ef;
+  --accent-ink: #191917;
+  --accent-tint: rgba(25, 25, 23, 0.08);
+  --good: #2f7d4f;
+  --good-ink: #1f6a3e;
+  --good-tint: rgba(47, 125, 79, 0.1);
+  --warn: #b07a0a;
+  --warn-ink: #855a00;
+  --warn-tint: rgba(176, 122, 10, 0.12);
+  --bad: #b3261e;
+  --bad-ink: #a11f18;
+  --bad-tint: rgba(179, 38, 30, 0.08);
+}
+html[data-bs-theme="dark"] {
+  --page: #1a1917;
+  --surface: #1a1917;
+  --raised: #242320;
+  --sunken: #121110;
+  --well: #121110;
+  --hover: #262521;
+  --pressed: #302f2a;
+  --line: #37352f;
+  --line-strong: #74716a;
+  --ink: #ece9e1;
+  --soft: #cbc8bf;
+  --muted: #a3a097;
+  --faint: #7f7c74;
+  --accent: #ece9e1;
+  --accent-strong: #ffffff;
+  --on-accent: #1a1917;
+  --accent-ink: #ece9e1;
+  --accent-tint: rgba(236, 233, 225, 0.1);
+  --good: #3d9a66;
+  --good-ink: #80d1a3;
+  --good-tint: rgba(61, 154, 102, 0.16);
+  --warn: #b9892a;
+  --warn-ink: #e6ba5e;
+  --warn-tint: rgba(230, 186, 94, 0.12);
+  --bad: #c4483f;
+  --bad-ink: #f0938b;
+  --bad-tint: rgba(196, 72, 63, 0.14);
+}
+:root, html[data-bs-theme] {
+  --bs-body-bg: var(--page);
+  --bs-body-color: var(--ink);
+  --bs-emphasis-color: var(--ink);
+  --bs-secondary-color: var(--muted);
+  --bs-tertiary-bg: var(--surface);
+  --bs-border-color: var(--line);
+  --bs-body-font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --bs-body-font-size: 0.875rem;
+  --bs-font-monospace: ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --bs-border-radius: 2px;
+  --bs-border-radius-sm: 2px;
+  --bs-border-radius-lg: 2px;
+}
+
+/* Bootstrap's own blue, wherever it shows, is the accent. */
+a, .btn-link { color: var(--accent-ink); --bs-btn-color: var(--accent-ink); --bs-btn-hover-color: var(--accent-ink); --bs-btn-active-color: var(--accent-ink); }
+a:hover { color: var(--accent-ink); }
+.btn-primary { --bs-btn-color: var(--on-accent); --bs-btn-bg: var(--accent); --bs-btn-border-color: var(--accent); --bs-btn-hover-color: var(--on-accent); --bs-btn-hover-bg: var(--accent-strong); --bs-btn-hover-border-color: var(--accent-strong);
+  --bs-btn-active-color: var(--on-accent); --bs-btn-active-bg: var(--accent-strong); --bs-btn-active-border-color: var(--accent-strong); --bs-btn-disabled-color: var(--on-accent); --bs-btn-disabled-bg: var(--accent); --bs-btn-disabled-border-color: var(--accent); }
+.btn-outline-danger { --bs-btn-color: var(--bad-ink); --bs-btn-border-color: var(--bad); --bs-btn-hover-bg: var(--bad); --bs-btn-hover-border-color: var(--bad); --bs-btn-hover-color: #fff; --bs-btn-active-bg: var(--bad); --bs-btn-active-border-color: var(--bad); --bs-btn-active-color: #fff; }
+.form-check-input:checked { background-color: var(--accent); border-color: var(--accent); }
+.form-control:focus, .form-select:focus, .form-check-input:focus, .btn:focus-visible { border-color: var(--accent-ink); box-shadow: 0 0 0 0.2rem var(--accent-tint); }
+.progress-bar:not(.bg-success) { background-color: var(--accent); }
+.progress-bar.bg-success { background-color: var(--good) !important; }
+.list-group-item.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.text-warning { color: var(--warn-ink) !important; }
+.text-danger { color: var(--bad-ink) !important; }
+.text-secondary { color: var(--muted) !important; }
+
+.page { max-width: 1480px; padding-left: 1.5rem; padding-right: 1.5rem; }
+section[hidden] { display: none; }
+.num { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--bs-font-monospace); font-size: 0.75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 767.98px) { .table td:nth-child(2) { min-width: 12rem; } }
+
+/* Navbar */
+.navbar { background: var(--surface); padding-top: 0; padding-bottom: 0; }
+.navbar-brand { font-size: 1.125rem; font-weight: 600; margin-right: 2rem; }
+.navbar-nav .nav-link { padding: 1rem 0.25rem; margin-right: 1.5rem; border-bottom: 2px solid transparent; color: var(--bs-secondary-color); font-weight: 500; }
+.navbar-nav .nav-link:hover { color: var(--bs-body-color); }
+.navbar-nav .nav-link.active { color: var(--accent-ink); border-bottom-color: var(--accent-ink); }
+@media (max-width: 767.98px) { .navbar-nav .nav-link { padding: 0.5rem 0; border-bottom: 0; } }
+
+/* The state beside the main button */
+.state { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.75rem; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); font-size: 0.8125rem; font-weight: 500; color: var(--bs-secondary-color); white-space: nowrap; }
+.state::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: currentColor; }
+.state-live { color: var(--good-ink); border-color: var(--good); background: var(--good-tint); }
+.state-wait { color: var(--warn-ink); border-color: var(--warn); background: var(--warn-tint); }
+
+/* Cards */
+.card { --bs-card-bg: var(--surface); --bs-card-cap-bg: var(--surface); --bs-card-border-radius: var(--bs-border-radius-lg); --bs-card-inner-border-radius: var(--bs-border-radius-lg); --bs-card-cap-padding-y: 0.75rem; }
+.card-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.card-header h2 { font-size: 1rem; font-weight: 600; margin: 0; }
+/* The note wraps under itself on a narrow screen; kept on one line it ran past the card. */
+.card-header h2 { white-space: nowrap; }
+.card-header .meta { font-size: 0.75rem; color: var(--bs-secondary-color); text-align: right; min-width: 0; }
+.now-title { font-size: 1.375rem; font-weight: 600; line-height: 1.3; }
+.field-name { font-size: 0.75rem; font-weight: 500; color: var(--bs-secondary-color); }
+.progress { --bs-progress-height: 0.375rem; --bs-progress-bg: var(--sunken); border: 1px solid var(--bs-border-color); }
+.progress.thin { --bs-progress-height: 0.25rem; }
+.icon-row { display: flex; gap: 0.75rem; }
+.icon-row > .bi { font-size: 1rem; color: var(--bs-secondary-color); line-height: 1.4; }
+
+/* Tables and lists inside cards run edge to edge */
+.table { --bs-table-bg: transparent; --bs-table-hover-bg: var(--hover); margin-bottom: 0; }
+.table > thead th { font-size: 0.75rem; font-weight: 500; color: var(--bs-secondary-color); white-space: nowrap; }
+.table > :not(caption) > * > * { padding: 0.625rem 0.75rem; }
+.table > :not(caption) > * > *:first-child { padding-left: 1rem; }
+.table > :not(caption) > * > *:last-child { padding-right: 1rem; }
+.table > tbody > tr:last-child > * { border-bottom: 0; }
+.list-group { --bs-list-group-bg: transparent; --bs-list-group-item-padding-y: 0.625rem; }
+.acts { white-space: nowrap; text-align: right; }
+.clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Small bordered labels, as in the design: an outline and a tint, never a solid block */
+.tag { display: inline-block; padding: 0.125rem 0.5rem; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); font-size: 0.75rem; font-weight: 500; color: var(--bs-body-color); white-space: nowrap; }
+.tag-good { color: var(--good-ink); border-color: var(--good); background: var(--good-tint); }
+.tag-warn { color: var(--warn-ink); border-color: var(--warn); background: var(--warn-tint); }
+.tag-bad { color: var(--bad-ink); border-color: var(--bad); background: var(--bad-tint); }
+
+/* Log */
+.log { margin: 0; padding: 1rem; max-height: 22rem; overflow: auto; background: var(--well); border-radius: 0 0 var(--bs-border-radius-lg) var(--bs-border-radius-lg); font-family: var(--bs-font-monospace); font-size: 0.75rem; line-height: 1.6; white-space: pre-wrap; color: var(--bs-body-color); }
+.log .t { color: var(--bs-secondary-color); }
+.log .warn { color: var(--warn-ink); }
+
+/* Forms */
+.form-label { font-size: 0.8125rem; color: var(--bs-secondary-color); margin-bottom: 0.25rem; }
+.form-control, .form-select { --bs-body-bg: var(--sunken); font-size: 0.875rem; }
+.btn { --bs-btn-font-size: 0.875rem; }
+.btn-plain { --bs-btn-color: var(--bs-body-color); --bs-btn-border-color: var(--bs-border-color); --bs-btn-hover-bg: var(--hover); --bs-btn-hover-border-color: var(--line-strong); --bs-btn-hover-color: var(--bs-body-color); --bs-btn-active-bg: var(--pressed); --bs-btn-active-border-color: var(--line-strong); --bs-btn-active-color: var(--bs-body-color); }
+.code { display: inline-block; padding: 0.5rem 0.75rem; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); background: var(--sunken); font-family: var(--bs-font-monospace); font-size: 1.375rem; font-weight: 600; letter-spacing: 0.125rem; }
+.modal-content { --bs-modal-bg: var(--surface); --bs-modal-border-color: var(--line-strong); box-shadow: none; }
+.toast { --bs-toast-bg: var(--hover); --bs-toast-border-color: var(--line-strong); --bs-toast-box-shadow: none; }
+.toast.bad { --bs-toast-border-color: var(--bad); }
+
+/* An address to copy */
+.min-w-0 { min-width: 0; }
+.addr { display: block; padding: 0.25rem 0.5rem; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); background: var(--sunken); color: var(--bs-body-color); font-family: var(--bs-font-monospace); font-size: 0.75rem; }
+
+/* The week ahead: a column a day */
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.week-day { border-right: 1px solid var(--bs-border-color); min-height: 9rem; }
+.week-day:last-child { border-right: 0; }
+.week-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--bs-border-color); font-weight: 500; }
+.week-show { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--bs-border-color); }
+.week-free { padding: 0.375rem 0.75rem; border-bottom: 1px solid var(--bs-border-color); color: var(--faint); background: var(--sunken); font-size: 0.8125rem; }
+.week-name { font-weight: 500; overflow-wrap: anywhere; }
+.week-none { padding: 0.75rem; color: var(--bs-secondary-color); font-size: 0.8125rem; }
+@media (max-width: 991.98px) {
+  .week { grid-template-columns: 1fr; }
+  .week-day { border-right: 0; border-bottom: 1px solid var(--bs-border-color); min-height: 0; }
+  .week-day:last-child { border-bottom: 0; }
+}
+
+/* A long file name in a table */
+.file-name { max-width: 28rem; overflow-wrap: anywhere; font-size: 0.8125rem; }
+
+/* Schedule: the week */
+.week-day.today .week-head { color: var(--accent-ink); }
+button.week-show { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--bs-border-color); color: inherit; }
+button.week-show:hover { background: var(--hover); }
+.week-foot { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; font-size: 0.8125rem; }
+.week-day { display: flex; flex-direction: column; }
+.week-foot { margin-top: auto; }
+
+/* Schedule: shows as cards */
+.section-title { font-size: 1.125rem; font-weight: 600; margin: 0; }
+.section-name { font-size: 1rem; font-weight: 600; margin: 0 0 0.25rem; }
+.finder { width: 16rem; max-width: 100%; }
+.chip { --bs-btn-color: var(--bs-secondary-color); --bs-btn-border-color: var(--bs-border-color); --bs-btn-hover-color: var(--bs-body-color); --bs-btn-hover-bg: var(--hover); --bs-btn-hover-border-color: var(--line-strong); --bs-btn-active-color: var(--accent-ink); --bs-btn-active-bg: var(--accent-tint); --bs-btn-active-border-color: var(--accent); font-weight: 500; }
+.chip-count { font-variant-numeric: tabular-nums; opacity: 0.7; }
+.show-card { overflow: hidden; }
+.show-card .card-body { padding: 0.75rem 1rem; }
+.show-card .card-footer { background: none; padding: 0.75rem 1rem; }
+.show-name { font-size: 0.9375rem; font-weight: 600; }
+.show-next { margin-top: 0.5rem; font-size: 0.8125rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.4rem; }
+.cover-button { display: block; width: 100%; padding: 0; border: 0; background: none; }
+.cover { position: relative; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; background: var(--sunken); border-bottom: 1px solid var(--bs-border-color); color: var(--line-strong); font-size: 1.75rem; overflow: hidden; }
+.cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover-small { width: 7rem; flex: none; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); font-size: 1.25rem; }
+.dropdown-menu { --bs-dropdown-bg: var(--hover); --bs-dropdown-border-color: var(--line-strong); --bs-dropdown-font-size: 0.875rem; --bs-dropdown-link-hover-bg: var(--pressed); box-shadow: none; }
+
+/* Schedule: monthly archives, a row a year */
+.year-row { display: flex; align-items: baseline; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--bs-border-color); }
+.year-row .year { width: 3rem; flex: none; font-size: 0.8125rem; color: var(--bs-secondary-color); }
+.month-chip { min-width: 4.5rem; font-variant-numeric: tabular-nums; }
+.month-chip.on { --bs-btn-color: var(--good-ink); --bs-btn-border-color: var(--good); --bs-btn-hover-color: var(--good-ink); --bs-btn-hover-border-color: var(--good); background: var(--good-tint); }
+
+/* Schedule: the panel at the side */
+.offcanvas { --bs-offcanvas-bg: var(--surface); --bs-offcanvas-border-color: var(--line-strong); --bs-offcanvas-width: 26rem; box-shadow: none; }
+.panel-part { padding: 1rem 0; border-top: 1px solid var(--bs-border-color); }
+.panel-part .list-group { --bs-list-group-border-color: var(--bs-border-color); }
+.day-chip { min-width: 3rem; }
+.btn-check:checked + .btn-plain { color: var(--accent-ink); border-color: var(--accent); background: var(--accent-tint); }
+.choice { display: block; padding: 0.5rem 0.75rem; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); cursor: pointer; }
+.choice:hover { border-color: var(--line-strong); }
+.choice-name { font-weight: 500; }
+.btn-check:checked + .choice { border-color: var(--accent); background: var(--accent-tint); }
+.btn-check:focus-visible + .choice, .btn-check:focus-visible + .btn-plain { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+.stepper { width: 8.5rem; flex: none; }
+.summary { padding: 0.75rem; margin-bottom: 1rem; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); background: var(--sunken); }
+
+/* Schedule: a show's episodes, to put in another order */
+details > summary.field-name { cursor: pointer; margin-bottom: 0.5rem; }
+.episode-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); }
+.episode-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--bs-border-color); font-size: 0.8125rem; background: var(--surface); }
+.episode-row:last-child { border-bottom: 0; }
+.episode-row .grip { color: var(--line-strong); cursor: grab; }
+.episode-row.dragging { opacity: 0.5; }
+.episode-row.over { border-top: 2px solid var(--accent); }
+.episode-long { flex: none; color: var(--bs-secondary-color); font-size: 0.75rem; white-space: nowrap; }
+.episode-no { width: 1.5rem; text-align: right; color: var(--bs-secondary-color); flex: none; }
+.episode-title { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.3; }
+.week-pick { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-value { font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
+.hour-pic { display: block; width: 100%; height: 64px; margin-top: 0.25rem; touch-action: pan-y; }
+.hour-line { fill: none; stroke: var(--accent-ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.hour-base { stroke: var(--bs-border-color); stroke-width: 1; }
+.hour-mark { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 4 4; }
+.hour-cross { stroke: var(--soft); stroke-width: 1; }
+.hour-ends { font-size: 0.6875rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+.hour-read { font-size: 0.8125rem; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; min-height: 1.25rem; }
+.hour-none { height: 64px; display: flex; align-items: center; font-size: 0.8125rem; color: var(--faint); }
+.hour-pic line { vector-effect: non-scaling-stroke; }
+
+/* The steps of a new install, the folder picker and the look of the corner tag in Settings. */
+.step-mark { font-size: 1.125rem; line-height: 1.25; color: var(--bs-secondary-color); }
+.step-mark.done { color: var(--good-ink); }
+.folder-list { max-height: 20rem; overflow-y: auto; }
+.form-control-color { width: 3.5rem; }
+.tag-preview { width: 20rem; max-width: 100%; padding: 0.5rem 0.75rem 0.625rem; border-top: 2px solid var(--tp-accent, #e9ecef); background: var(--tp-panel, #16181d); color: var(--tp-title, #fff); }
+.tag-preview .tp-top { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.625rem; font-weight: 500; }
+.tag-preview .tp-label { color: var(--tp-accent, #e9ecef); }
+.tag-preview .tp-aside { opacity: 0.85; }
+.tag-preview .tp-title { font-size: 0.9375rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Basic and Advanced. A part marked adv is only there in Advanced; basic-only the other way. */
+body[data-view="basic"] .adv { display: none !important; }
+body[data-view="advanced"] .basic-only { display: none !important; }
+.view-switch .btn { padding: 0.2rem 0.6rem; font-size: 0.8125rem; color: var(--bs-secondary-color); }
+.more-note { margin-top: 1.25rem; font-size: 0.8125rem; color: var(--bs-secondary-color); }
+/* In Basic a page is one calm column, not a dashboard. */
+body[data-view="basic"] main > section { max-width: 1040px; margin-inline: auto; }
+body[data-view="basic"] main > #schedule { max-width: 1320px; }
+body[data-view="basic"] .row > .solo { flex: 0 0 100%; width: 100%; max-width: 100%; }
+body[data-view="basic"] #sources:not([hidden]) { margin-bottom: 1rem; }
+.lead-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.step-title { font-weight: 500; }
+
+/* Getting started: numbered steps, the one to do now picked out. */
+.steps { counter-reset: step; }
+.steps > li { counter-increment: step; }
+body[data-view="basic"] .steps > li.adv { counter-increment: none; }
+.step-mark { flex: none; margin-top: 0.0625rem; }
+.step-mark.done { color: var(--good-ink); font-size: 1.25rem; line-height: 1.375rem; width: 1.375rem; text-align: center; }
+.step-no { display: inline-flex; align-items: center; justify-content: center; width: 1.375rem; height: 1.375rem;
+  border: 1px solid var(--line-strong); border-radius: 50%; font-size: 0.75rem; font-weight: 600; line-height: 1; color: var(--bs-secondary-color); }
+.step-no::before { content: counter(step); }
+.steps > li.now .step-no { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+
+/* The walkthrough that puts a show on the schedule. */
+.wizard .modal-body { padding: 1.25rem 1.5rem 1.5rem; min-height: 21rem; }
+.wizard .modal-footer { padding: 0.75rem 1.5rem; }
+.wizard h3 { font-size: 1.25rem; font-weight: 600; margin: 0 0 0.375rem; }
+.wizard-steps { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding-bottom: 1rem; margin-bottom: 1.25rem; border-bottom: 1px solid var(--bs-border-color); }
+.wizard-steps ol { display: flex; gap: 1.25rem; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; color: var(--bs-secondary-color); }
+.wizard-steps li { display: flex; align-items: center; gap: 0.5rem; }
+.wizard-steps .dot { width: 0.625rem; height: 0.625rem; border: 1px solid var(--line-strong); border-radius: 50%; }
+.wizard-steps li.done .dot { background: var(--muted); border-color: var(--muted); }
+.wizard-steps li.now { color: var(--accent-ink); font-weight: 600; }
+.wizard-steps li.now .dot { background: var(--accent); border-color: var(--accent); }
+.day-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.5rem; }
+.day-big { height: 2.75rem; font-weight: 600; }
+.wizard-list { max-height: 17rem; overflow-y: auto; }
+.wizard-time { max-width: 12rem; }
+.wizard-check { padding-left: 1.125rem; margin-bottom: 1rem; }
+.wizard-check li { margin-bottom: 0.375rem; }
+@media (max-width: 575.98px) { .day-grid { grid-template-columns: repeat(4, 1fr); } }
+
+/* The built-in chat commands: two groups, each folded to a line of its commands. */
+.cmd-group { padding: 0.875rem 1rem; }
+.cmd-group + .cmd-group { border-top: 1px solid var(--bs-border-color); }
+.cmd-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: 0.625rem; }
+.cmd-chip { padding: 0.125rem 0.5rem; border: 1px solid var(--bs-border-color); border-radius: 0.25rem; font-family: var(--bs-font-monospace); font-size: 0.8125rem; }
+.cmd-chip.off { color: var(--bs-secondary-color); text-decoration: line-through; }
+.cmd-rows { margin: 0.75rem -1rem -0.875rem; border-top: 1px solid var(--bs-border-color); }
+.cmd-rows td { padding-top: 0.375rem; padding-bottom: 0.375rem; }
+.cmd-rows .form-control, .cmd-rows .form-select { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+
+/* Paper and ink: what makes the look, beyond the colors. */
+.navbar { border-bottom-color: var(--ink) !important; }
+a:not(.btn):not(.nav-link):not(.navbar-brand):not(.list-group-item):not(.dropdown-item) { text-decoration: underline; text-underline-offset: 2px; }
+/* A section is a heading with a rule under it, not a box. A show on the Schedule tab is the
+   one thing that stays a card: it is a thing to pick up, with a picture. */
+.card:not(.show-card) { border: 0; background: none; --bs-card-bg: transparent; --bs-card-cap-bg: transparent; }
+.card:not(.show-card) > .card-header { padding-left: 0; padding-right: 0; border-bottom: 2px solid var(--ink); }
+.card:not(.show-card) > .card-header h2 { font-size: 1.0625rem; }
+.card:not(.show-card) > .card-body { padding-left: 0; padding-right: 0; }
+.card:not(.show-card) .table > :not(caption) > * > *:first-child { padding-left: 0; }
+.card:not(.show-card) .table > :not(caption) > * > *:last-child { padding-right: 0; }
+.card:not(.show-card) > .list-group > .list-group-item { padding-left: 0; padding-right: 0; }
+.card:not(.show-card) > .log { border: 1px solid var(--line); border-top: 0; border-radius: 0; }
+.cmd-group { padding-left: 0; padding-right: 0; }
+.cmd-rows { margin-left: 0; margin-right: 0; }
+.show-card { --bs-card-bg: var(--raised); --bs-card-cap-bg: var(--raised); }
+.modal-content { --bs-modal-bg: var(--raised); --bs-modal-border-color: var(--ink); }
+.offcanvas { --bs-offcanvas-bg: var(--raised); --bs-offcanvas-border-color: var(--ink); }
+.dropdown-menu { --bs-dropdown-bg: var(--raised); --bs-dropdown-border-color: var(--line-strong); }
+.toast { --bs-toast-bg: var(--raised); --bs-toast-border-color: var(--ink); --bs-toast-color: var(--ink); }
+.view-switch .btn.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+/* The week: the shows stand out, the time between them steps back. */
+.week { border-bottom: 1px solid var(--line); }
+.week-free { background: none; }
+.week-show { background: var(--raised); }
+.week-day.today .week-head { box-shadow: inset 0 -2px 0 var(--ink); }
+/* In dark mode the accent is the light ink, so what Bootstrap draws in white on it is drawn dark. */
+html[data-bs-theme="dark"] .form-switch .form-check-input:checked { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%231a1917'/%3e%3c/svg%3e"); }
+html[data-bs-theme="dark"] .form-check-input:checked[type="checkbox"] { --bs-form-check-bg-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%231a1917' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e"); }
+html[data-bs-theme="dark"] .form-check-input:checked[type="radio"] { --bs-form-check-bg-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='2' fill='%231a1917'/%3e%3c/svg%3e"); }
+.theme-button { padding: 0.2rem 0.5rem; line-height: 1.2; }
+
+/* ---------- Appearance and accessibility (Settings; theme.js applies them) ---------- */
+/* High contrast: black on white, or white on black, and nothing in between that carries
+   meaning. Lines and the edges of buttons and boxes are drawn in ink. */
+html[data-contrast="high"] {
+  --page: #ffffff; --surface: #ffffff; --raised: #ffffff; --sunken: #ffffff; --well: #ffffff; --hover: #e4e4e4; --pressed: #cfcfcf;
+  --line: #595959; --line-strong: #000000; --ink: #000000; --soft: #000000; --muted: #262626; --faint: #333333;
+  --accent: #000000; --accent-strong: #000000; --on-accent: #ffffff; --accent-ink: #000000; --accent-tint: rgba(0, 0, 0, 0.14);
+  --good: #0b5a2a; --good-ink: #0a4a22; --good-tint: transparent;
+  --warn: #6b4500; --warn-ink: #5a3900; --warn-tint: transparent;
+  --bad: #8f0f0f; --bad-ink: #850b0b; --bad-tint: transparent;
+}
+html[data-contrast="high"][data-bs-theme="dark"] {
+  --page: #000000; --surface: #000000; --raised: #000000; --sunken: #000000; --well: #000000; --hover: #222222; --pressed: #383838;
+  --line: #a8a8a8; --line-strong: #ffffff; --ink: #ffffff; --soft: #ffffff; --muted: #e2e2e2; --faint: #d0d0d0;
+  --accent: #ffffff; --accent-strong: #ffffff; --on-accent: #000000; --accent-ink: #ffffff; --accent-tint: rgba(255, 255, 255, 0.2);
+  --good: #7fe3a9; --good-ink: #9df1c0; --good-tint: transparent;
+  --warn: #ffd36b; --warn-ink: #ffdd8a; --warn-tint: transparent;
+  --bad: #ffa69e; --bad-ink: #ffb6b0; --bad-tint: transparent;
+}
+html[data-contrast="high"] .btn-plain { --bs-btn-border-color: var(--line-strong); --bs-btn-hover-border-color: var(--line-strong); }
+html[data-contrast="high"] .form-control, html[data-contrast="high"] .form-select, html[data-contrast="high"] .form-check-input { border-color: var(--line-strong); }
+html[data-contrast="high"] ::placeholder { color: var(--muted); opacity: 1; }
+html[data-contrast="high"] :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: none; }
+html[data-contrast="high"] .tag, html[data-contrast="high"] .state, html[data-contrast="high"] .cmd-chip { border-color: currentColor; }
+html[data-contrast="high"] .cmd-chip.off { color: var(--muted); }
+html[data-contrast="high"] .show-card, html[data-contrast="high"] .week-day, html[data-contrast="high"] .week-show, html[data-contrast="high"] .week-free, html[data-contrast="high"] .week-head { border-color: var(--line); }
+html[data-contrast="high"] .form-switch .form-check-input:not(:checked) { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23000000'/%3e%3c/svg%3e"); }
+html[data-contrast="high"][data-bs-theme="dark"] .form-switch .form-check-input:not(:checked) { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23ffffff'/%3e%3c/svg%3e"); }
+html[data-contrast="high"][data-bs-theme="dark"] .form-switch .form-check-input:checked { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23000000'/%3e%3c/svg%3e"); }
+
+/* Fonts that are easier to read for some people, each under the SIL Open Font License (the
+   texts are beside the files). A file is only fetched when its font is chosen. OpenDyslexic
+   and Lexend are wide, so the whole page is drawn a little smaller with them and keeps
+   fitting. */
+@font-face { font-family: "OpenDyslexic"; font-style: normal; font-weight: 400; font-display: swap; src: url("vendor/fonts/opendyslexic-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "OpenDyslexic"; font-style: normal; font-weight: 700; font-display: swap; src: url("vendor/fonts/opendyslexic-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-weight: 400; font-display: swap; src: url("vendor/fonts/atkinson-hyperlegible-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-weight: 700; font-display: swap; src: url("vendor/fonts/atkinson-hyperlegible-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Lexend"; font-style: normal; font-weight: 400; font-display: swap; src: url("vendor/fonts/lexend-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Lexend"; font-style: normal; font-weight: 600; font-display: swap; src: url("vendor/fonts/lexend-latin-600-normal.woff2") format("woff2"); }
+html[data-font="opendyslexic"] { font-size: 87.5%; --bs-body-font-family: "OpenDyslexic", "Segoe UI", system-ui, Arial, sans-serif; --bs-font-monospace: "OpenDyslexic", "Segoe UI", system-ui, Arial, sans-serif; }
+html[data-font="atkinson"] { --bs-body-font-family: "Atkinson Hyperlegible", "Segoe UI", system-ui, Arial, sans-serif; }
+html[data-font="lexend"] { font-size: 93.75%; --bs-body-font-family: "Lexend", "Segoe UI", system-ui, Arial, sans-serif; }
+html[data-font="opendyslexic"] body { line-height: 1.6; }
+/* The top bar with a wide font, or in a narrow window: the buttons on the right go under
+   the tabs instead of running off the edge, and no tab or button breaks into two lines. */
+.navbar-expand-md, .navbar-expand-md > .container-fluid { flex-wrap: wrap; }
+.navbar .nav-link, .navbar .btn, .navbar .state, .navbar-brand { white-space: nowrap; }
+.navbar .order-md-last { margin-block: 0.4rem; }
+html[data-font="opendyslexic"] .navbar-brand, html[data-font="opendyslexic"] .navbar-nav .nav-link { margin-right: 1rem; }
+/* A day of the week grid never grows past its seventh of the page, whatever the font. */
+.week-day { min-width: 0; overflow-wrap: anywhere; }
+.week-head, .week-foot { flex-wrap: wrap; }
+.week-day .mono { white-space: normal; }

@@ -1,0 +1,15 @@
+name: An idea
+description: Something Rerun 24/7 could do, or do better
+labels: [idea]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like it to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What are you trying to get done?
+      description: The situation it would help with. This often matters more than the idea itself.
