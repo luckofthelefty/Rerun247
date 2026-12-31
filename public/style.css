@@ -101,7 +101,22 @@ section[hidden] { display: none; }
 
 /* Navbar */
 .navbar { background: var(--surface); padding-top: 0; padding-bottom: 0; }
-.navbar-brand { font-size: 1.125rem; font-weight: 600; margin-right: 2rem; }
+.navbar-brand { font-size: 1.125rem; font-weight: 600; margin-right: 2rem; display: inline-flex; align-items: center; gap: 0.5rem; }
+/* The logo, in the colors of the appearance in use. Its four parts are shapes with no color
+   of their own (public/mark, made from art/logo.png by scripts/make-mark.mjs), one on top of
+   the other: the disc, the figure's shadow, the figure (the arrow and "24/7") and the ring. */
+:root { --mark-ring: var(--ink); --mark-disc: #4a4943; --mark-figure: var(--page); --mark-shadow: rgba(0, 0, 0, 0.5); }
+html[data-bs-theme="dark"] { --mark-ring: var(--ink); --mark-disc: #3b3a35; --mark-figure: var(--ink); --mark-shadow: rgba(0, 0, 0, 0.55); }
+.logo { position: relative; display: inline-block; flex: none; width: 2rem; height: 2rem; }
+.logo > i { position: absolute; inset: 0; -webkit-mask-position: center; mask-position: center; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+.logo-disc { -webkit-mask-image: url(mark/disc.png); mask-image: url(mark/disc.png); background: var(--mark-disc); }
+.logo-shadow { -webkit-mask-image: url(mark/shadow.png); mask-image: url(mark/shadow.png); background: var(--mark-shadow); }
+.logo-figure { -webkit-mask-image: url(mark/figure.png); mask-image: url(mark/figure.png); background: var(--mark-figure); }
+.logo-ring { -webkit-mask-image: url(mark/ring.png); mask-image: url(mark/ring.png); background: var(--mark-ring); }
+/* Windows' own contrast themes repaint every background, which would leave four squares. */
+@media (forced-colors: active) {
+  .logo { forced-color-adjust: none; --mark-ring: CanvasText; --mark-disc: Canvas; --mark-figure: CanvasText; --mark-shadow: transparent; }
+}
 .navbar-nav .nav-link { padding: 1rem 0.25rem; margin-right: 1.5rem; border-bottom: 2px solid transparent; color: var(--bs-secondary-color); font-weight: 500; }
 .navbar-nav .nav-link:hover { color: var(--bs-body-color); }
 .navbar-nav .nav-link.active { color: var(--accent-ink); border-bottom-color: var(--accent-ink); }
@@ -370,6 +385,9 @@ html[data-contrast="high"] ::placeholder { color: var(--muted); opacity: 1; }
 html[data-contrast="high"] :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: none; }
 html[data-contrast="high"] .tag, html[data-contrast="high"] .state, html[data-contrast="high"] .cmd-chip { border-color: currentColor; }
 html[data-contrast="high"] .cmd-chip.off { color: var(--muted); }
+/* The logo in two tones, with no shadow: a gray under the figure is a tone in between. */
+html[data-contrast="high"] { --mark-ring: #000000; --mark-disc: #000000; --mark-figure: #ffffff; --mark-shadow: transparent; }
+html[data-contrast="high"][data-bs-theme="dark"] { --mark-ring: #ffffff; --mark-disc: #000000; --mark-figure: #ffffff; --mark-shadow: transparent; }
 html[data-contrast="high"] .show-card, html[data-contrast="high"] .week-day, html[data-contrast="high"] .week-show, html[data-contrast="high"] .week-free, html[data-contrast="high"] .week-head { border-color: var(--line); }
 html[data-contrast="high"] .form-switch .form-check-input:not(:checked) { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23000000'/%3e%3c/svg%3e"); }
 html[data-contrast="high"][data-bs-theme="dark"] .form-switch .form-check-input:not(:checked) { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23ffffff'/%3e%3c/svg%3e"); }

@@ -1,3 +1,5 @@
+<img src="public/mark/logo.png" alt="" width="96">
+
 # Rerun 24/7
 
 Rerun 24/7 streams your old VODs to a Twitch channel nonstop.

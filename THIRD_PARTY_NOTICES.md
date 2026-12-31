@@ -7,7 +7,7 @@ Rerun 24/7 includes or uses the work of other people. Each part stays under its 
 | Part | Where | License |
 |---|---|---|
 | Bootstrap 5 | `public/vendor` | MIT |
-| Bootstrap Icons | `public/vendor`, and the app's stand-in icon | MIT |
+| Bootstrap Icons | `public/vendor` | MIT |
 | Inter (the on-screen tag's typeface) | `assets/fonts`, license text beside it | SIL Open Font License 1.1 |
 | OpenDyslexic | `public/vendor/fonts`, license text beside it | SIL Open Font License 1.1 |
 | Atkinson Hyperlegible | `public/vendor/fonts`, license text beside it | SIL Open Font License 1.1 |
