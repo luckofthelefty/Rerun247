@@ -8,8 +8,10 @@
     "start": "node src/index.js",
     "test": "node --test \"src/**/*.test.js\"",
     "smoke": "node scripts/smoke.mjs",
+    "smoke:tracks": "node scripts/smoke-tracks.mjs",
     "sim:chat": "node --experimental-websocket scripts/chat-sim.mjs",
     "sim:alerts": "node scripts/alerts-sim.mjs",
+    "sim:enhanced": "node scripts/enhanced-sim.mjs",
     "pack:kit": "node scripts/pack-kit.mjs"
   },
   "engines": {

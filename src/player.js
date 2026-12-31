@@ -1,8 +1,9 @@
 // Runs the ffmpeg processes: one pusher for the broadcast, one feeder per video.
 import { spawn as realSpawn } from 'node:child_process';
-import { feederArgs, standbyArgs, pusherArgs, parseProbe, parseProgress, withoutKey, gpuFits } from './lib/ffargs.js';
+import { feederArgs, standbyArgs, pusherArgs, parseProbe, parseProgress, withoutKey, gpuFits, hasTracks } from './lib/ffargs.js';
 import { gpuVerdict, fellBehind, GPU_STRIKES, SLOW_WINDOW_MS } from './lib/gpu-try.js';
 import { streamFrom } from './fragmented.js';
+import { gateStream } from './lib/ts-gate.js';
 
 const STALL_MS = 45000; // a feeder that writes nothing for this long is taken as stuck
 const GPU_START_MS = 12000; // one on the graphics chip that has written nothing at all by now is given up on
@@ -15,7 +16,10 @@ export function createPlayer({ ffmpeg, log, getKey = () => '', spawn = realSpawn
   let pusher = null;   // { child, startedAt, exited: Promise }
   let feeder = null;   // { child, stop(reason) }
   const taps = new Set(); // functions handed every piece of the stream, for the local preview
-  const clean = (text) => withoutKey(text, getKey());
+  // Never in the log: the stream key, and with Enhanced Broadcasting the key Twitch gave for
+  // the broadcast that is on.
+  let secrets = [];
+  const clean = (text) => secrets.reduce((out, secret) => withoutKey(out, secret), withoutKey(text, getKey()));
   // What has gone to the pusher, for the bitrate and for whether the video is being made as
   // fast as it plays: bytes in all, and for the video that is on how far ffmpeg has written.
   const meter = { bytes: 0, feeder: 0, outSec: 0, fps: null, drop: 0, gpu: false };
@@ -47,10 +51,13 @@ export function createPlayer({ ffmpeg, log, getKey = () => '', spawn = realSpawn
     });
   }
 
-  function startPusher(target) {
+  // tracks: how many video streams each feeder will write (several with Enhanced Broadcasting).
+  // hide: more text that must never reach the log.
+  function startPusher(target, { tracks = 1, hide = [] } = {}) {
     if (pusher) return pusher;
-    const child = spawn(ffmpeg, pusherArgs(target), { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
-    const mine = { child, startedAt: Date.now(), target, exitCode: null };
+    secrets = hide.filter(Boolean);
+    const child = spawn(ffmpeg, pusherArgs(target, { tracks }), { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
+    const mine = { child, startedAt: Date.now(), target, tracks, exitCode: null };
     mine.exited = new Promise((resolve) => {
       child.on('error', (err) => { log(`pusher could not start: ${clean(err.message)}`); resolve(); });
       child.on('close', (code) => { mine.exitCode = code; resolve(); });
@@ -58,7 +65,8 @@ export function createPlayer({ ffmpeg, log, getKey = () => '', spawn = realSpawn
     child.stdin.on('error', () => {}); // a closed pipe is reported by the exit
     lines(child.stderr, (line) => {
       // ffmpeg notes every join between two videos; those are expected.
-      if (/timestamp discontinuity|Continuity check failed|non.monoton|Packet corrupt|PES packet size mismatch/i.test(line)) return;
+      // So is its remark that few programs read a stream with several pictures in it.
+      if (/timestamp discontinuity|Continuity check failed|non.monoton|Packet corrupt|PES packet size mismatch|more than one video stream|DTS \d+ < \d+ out of order|Last message repeated/i.test(line)) return;
       log(`pusher: ${clean(line)}`);
     });
     mine.exited.then(() => {
@@ -108,16 +116,30 @@ export function createPlayer({ ffmpeg, log, getKey = () => '', spawn = realSpawn
       const marks = [];   // where the video had got to at each look, for whether the chip keeps up
       const errors = [];
       let done = false;
+      const gate = gateStream({ video: out.tracks || 1 });
+      gate.on('error', () => {}); // nothing is written to it once its video is over
 
       const finish = (reason) => {
         if (done) return;
         done = true;
         clearInterval(watch);
         if (input) input.destroy();
-        child.stdout.unpipe(out.child.stdin);
         if (feeder === mine) feeder = null;
         if (meter.feeder === no) { meter.feeder = 0; meter.gpu = false; }
-        resolve({ reason, position, error: errors.slice(-3).join(' | ') });
+        // The last of this video is through the gate before the next one is started. With
+        // the pusher gone there is nowhere for it to go and nothing to wait for.
+        let gone = false;
+        const letGo = () => {
+          if (gone) return;
+          gone = true;
+          clearTimeout(timer);
+          gate.unpipe(out.child.stdin);
+          resolve({ reason, position, error: errors.slice(-3).join(' | ') });
+        };
+        const timer = setTimeout(letGo, 1000);
+        if (pusher !== out || gate.destroyed) return letGo();
+        gate.once('close', letGo);
+        gate.end();
       };
       const mine = {
         child,
@@ -139,7 +161,9 @@ export function createPlayer({ ffmpeg, log, getKey = () => '', spawn = realSpawn
         meter.bytes += chunk.length;
         for (const tap of taps) { try { tap(chunk); } catch { /* a viewer that went away */ } }
       });
-      child.stdout.pipe(out.child.stdin, { end: false });
+      // Through the gate that puts each video's first moments in the order the pusher joins
+      // cleanly (lib/ts-gate.js); after those it is a plain pipe.
+      child.stdout.pipe(gate).pipe(out.child.stdin, { end: false });
       lines(child.stderr, (line) => {
         const sec = parseProgress(line);
         if (sec != null) {
@@ -206,7 +230,7 @@ export function createPlayer({ ffmpeg, log, getKey = () => '', spawn = realSpawn
         }
         return { start: from.time, r: await play(feederArgs(settings, 'pipe:0', { hasAudio: opts.hasAudio, overlay: opts.overlay, fade: fade(from.time), gpu }), { ...opts, startSec: from.time, input: from.stream, gpu }) };
       };
-      const wanted = chipChain && settings.encoder === 'h264_qsv' && settings.gpuPicture !== false;
+      const wanted = chipChain && settings.encoder === 'h264_qsv' && settings.gpuPicture !== false && !hasTracks(settings);
       if (!wanted) { gpuStrikes = 0; gpuSlow = false; }
       if (!wanted || gpuSlow || gpuStrikes >= GPU_STRIKES || !gpuFits(settings, await probe(file))) return (await once(false)).r;
       const first = await once(true);

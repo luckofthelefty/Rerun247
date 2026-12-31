@@ -4,6 +4,7 @@ import { ORDERS } from './planner.js';
 import { DATE_STYLES } from './titles.js';
 import { CHAT_DEFAULTS, cleanChat } from './chat-commands.js';
 import { cleanHook, cleanMention } from './alerts.js';
+import { MAX_TRACKS } from './enhanced.js';
 
 export const DEFAULTS = {
   streaming: false,                       // the main switch; nothing is sent to Twitch while off
@@ -13,6 +14,9 @@ export const DEFAULTS = {
   videoBitrateK: 6000, audioBitrateK: 160,
   encoder: 'libx264', preset: 'veryfast', vaapiDevice: '/dev/dri/renderD128',
   gpuPicture: true,                       // with Quick Sync: the picture is decoded and fitted on the graphics chip too, when the file allows it
+  enhanced: false,                        // Twitch Enhanced Broadcasting: several qualities are sent, the ones Twitch asks this PC for (Windows)
+  enhancedTracks: 0,                      // the most qualities to send; 0 leaves it to Twitch
+  enhancedBitrateK: 0,                    // the most bitrate for all of them together; 0 leaves it to Twitch
   order: 'shuffle',
   minMinutes: 10,                         // nothing shorter plays from the rotation
   titleTemplate: '[{date}] {title}',
@@ -93,6 +97,9 @@ export function cleanSettings(raw, prev = DEFAULTS) {
     preset: pick(r.preset, ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium'], 'veryfast'),
     vaapiDevice: text(r.vaapiDevice) || DEFAULTS.vaapiDevice,
     gpuPicture: r.gpuPicture !== false && r.gpuPicture !== 'off',
+    enhanced: r.enhanced === true || r.enhanced === 'on',
+    enhancedTracks: Number(r.enhancedTracks) >= 2 ? int(r.enhancedTracks, 2, MAX_TRACKS, 0) : 0,
+    enhancedBitrateK: Number(r.enhancedBitrateK) > 0 ? int(r.enhancedBitrateK, 1500, 30000, 0) : 0,
     order: pick(r.order, ORDERS, 'shuffle'),
     minMinutes: int(r.minMinutes, 0, 600, 10),
     titleTemplate: text(r.titleTemplate, 140).includes('{title}') ? text(r.titleTemplate, 140) : DEFAULTS.titleTemplate,
@@ -148,5 +155,5 @@ export function publicSettings(s) {
 
 // A change to any of these means the pusher and feeder have to start over to take it.
 export function needsRestart(a, b) {
-  return ['ingest', 'streamKey', 'width', 'height', 'fps', 'videoBitrateK', 'audioBitrateK', 'encoder', 'preset', 'vaapiDevice'].some((k) => a[k] !== b[k]);
+  return ['ingest', 'streamKey', 'width', 'height', 'fps', 'videoBitrateK', 'audioBitrateK', 'encoder', 'preset', 'vaapiDevice', 'enhanced', 'enhancedTracks', 'enhancedBitrateK'].some((k) => a[k] !== b[k]);
 }

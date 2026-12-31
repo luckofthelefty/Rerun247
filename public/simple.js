@@ -37,7 +37,7 @@ const ADVANCED = {
   },
   settings: {
     cards: ['Title and category', 'Rotation', 'Alerts', 'Clock', 'Restart and downloads'],
-    fields: ['Twitch server', 'Encoder', 'With Intel Quick Sync', '"Now playing" stays up', 'It comes back every', '"Up next" shows this long', 'Fade to black between videos',
+    fields: ['Twitch server', 'Encoder', 'With Intel Quick Sync', 'Enhanced Broadcasting', 'Most qualities to send', 'Most bitrate in all', '"Now playing" stays up', 'It comes back every', '"Up next" shows this long', 'Fade to black between videos',
       'Tag color', 'Its accent'],
   },
 };

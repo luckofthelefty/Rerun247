@@ -69,6 +69,7 @@ export function createHttp({ store, engine, library, twitch, player, chat, publi
         restartPlan: st.pushStartedAt ? ((w) => w && { from: Date.now() + w.from, by: Date.now() + w.by })(plannedWindow({ ageMs, everyMs: s.restartEveryHours * 3600000, waitMs: s.restartWaitHours * 3600000 })) : null,
         lastRestartAt: st.lastRestartAt,
         twitch: st.twitch,
+        enhanced: st.enhanced,
       },
       upcoming: engine.upcoming(6).map((p) => ({ ...brief(data.videos[p.videoId]), from: p.from, startsAt: p.startsAt, ...dl(p.videoId) })),
       queue: data.plan.queue.map((id) => brief(data.videos[id])).filter(Boolean),
@@ -115,6 +116,7 @@ export function createHttp({ store, engine, library, twitch, player, chat, publi
       ytdlp: installer ? installer.status() : { version: '', installing: false, error: '', canInstall: false },
       zone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
       platform: process.platform,
+      canEnhance: !!engine.canEnhance,
       // How the broadcast stands for the chat bot's lines around a restart, the forecast included.
       air: engine.air(),
       history: data.history.slice(0, 25),
