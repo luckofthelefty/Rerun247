@@ -68,6 +68,18 @@ for (let i = 1; i < packets.length; i += 1) {
   worstGap = Math.max(worstGap, step);
 }
 
+// What the decoder complained about. A join between two videos is noted as a timestamp
+// that does not climb, which is expected; when ffmpeg prints that twice in a row the second
+// arrives as "Last message repeated", which belongs to the line before it.
+function decodeErrors(text) {
+  let expectedLine = false;
+  return text.split('\n').map((l) => l.trim()).filter(Boolean).filter((l) => {
+    if (/^Last message repeated/.test(l)) return !expectedLine;
+    expectedLine = /non monotonically increasing dts to muxer/.test(l);
+    return !expectedLine;
+  });
+}
+
 const expected = 6 + 5 + 3 + 3 + 6 + 4; // the skip leaves about 3 seconds of the third clip; the last starts 6 seconds into 10
 const report = {
   reasons: results.map((r) => r.reason),
@@ -81,7 +93,7 @@ const report = {
   videoPackets: packets.length,
   dtsStepsBackwards: backwards,
   worstDtsGapMs: worstGap,
-  decodeErrors: decode.stderr.trim().split('\n').filter((l) => l.trim() && !/non monotonically increasing dts to muxer/.test(l)).slice(0, 5),
+  decodeErrors: decodeErrors(decode.stderr).slice(0, 5),
   bytes: existsSync(out) ? statSync(out).size : 0, // none when the sending half never started
   notes: notes.slice(0, 30),
 };
