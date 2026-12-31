@@ -93,7 +93,15 @@ Twitch server. The On air tab gives an address to watch in VLC.
 **On Twitch, once.** Tick *Rerun* in the rerun channel's stream info.
 
 **Title and category.** Open Settings, Twitch account, press Connect and type the code
-Twitch shows. The chat bot uses the same sign-in, or its own account if you connect one.
+Twitch shows.
+
+**Chat bot.** Turn on *Answer commands in chat* on the Chat tab. The bot answers as the
+rerun channel. To have a separate bot account answer:
+
+1. Open Settings, Twitch account, and press Connect under *Chat bot account*.
+2. Open [twitch.tv/activate](https://www.twitch.tv/activate) in a browser signed in as the
+   bot account and type the code. A private window keeps your other sign-in out of the way.
+3. In the rerun channel's chat, type `/mod` and the bot's name.
 
 **Videos from YouTube** need yt-dlp, a separate free program. The Sources tab (Advanced)
 installs it and keeps it up to date. The app keeps only the next couple of videos on
