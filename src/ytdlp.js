@@ -4,12 +4,14 @@ import { spawn } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { readListing, readPlaylists, readInfo, channelBase } from './lib/listing.js';
+import { readUpdate, staleCopy, updateLine } from './lib/ytdlp-update.js';
 
 const words = (text) => String(text || '').split(/\s+/).filter(Boolean);
 
 export function createYtdlp({ bin: firstBin, ffmpeg, getSettings, log }) {
   let bin = firstBin;
   let known = '';   // its version when it last answered; empty while it is not installed
+  let stale = null; // { version, latest, why } while this copy is behind and cannot update itself
   function common() {
     const s = getSettings();
     return [
@@ -128,13 +130,17 @@ export function createYtdlp({ bin: firstBin, ffmpeg, getSettings, log }) {
     return { file: join(dir, file), info: details };
   }
 
-  // YouTube changes often and an old yt-dlp stops working, so it is kept current.
+  // YouTube changes often and an old yt-dlp stops working, so it is kept current. A copy
+  // that will not update itself and is behind is remembered as stale: the installer then
+  // fetches one that does (ytdlp-install.js keepCurrent).
   async function update() {
-    if (!known) return;
+    if (!known) return null;
     const r = await run(['-U'], { timeoutMs: 120000 });
-    const line = lastLine(r.out || r.err);
-    log(`yt-dlp update: ${line.slice(0, 200)}`);
+    const read = readUpdate(`${r.out}\n${r.err}`);
+    log(`yt-dlp update: ${updateLine(read, lastLine(r.out || r.err))}`);
     await version();
+    stale = staleCopy(read, known);
+    return read;
   }
 
   async function version() {
@@ -146,8 +152,9 @@ export function createYtdlp({ bin: firstBin, ffmpeg, getSettings, log }) {
   return {
     list, playlists, info, download, update, version,
     get known() { return known; },
+    get stale() { return stale; },
     // Another yt-dlp from now on: the one just installed.
-    use(path) { bin = path; return version(); },
+    use(path) { bin = path; stale = null; return version(); },
     cancel: () => { try { run.last && run.last.kill(); } catch { /* gone */ } },
   };
 }

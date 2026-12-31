@@ -67,7 +67,7 @@ const machine = createMachine({ player, dataDir });
 const alerts = createAlerts({ store, engine, twitch, chat, publisher, machine, log });
 const auth = createAuth({ dir: dataDir, envPassword: process.env.ADMIN_PASSWORD || '' });
 const folders = createFolders();
-const installer = createYtdlpInstaller({ dataDir, ytdlp, log });
+const installer = createYtdlpInstaller({ dataDir, ytdlp, log, onNew: () => library.retryFailed() });
 const server = createHttp({ store, engine, library, twitch, player, chat, publisher, alerts, machine, auth, folders, installer, onSettings: applyZone, logs, log, publicDir: join(here, '..', 'public') });
 
 // HOST names the address the page listens on: 127.0.0.1 keeps it to this machine.
@@ -86,8 +86,9 @@ alerts.start();
 library.refreshAll(6 * HOUR);
 setInterval(() => library.refreshAll(6 * HOUR), HOUR);
 if (process.env.YTDLP_AUTO_UPDATE === '1') {
-  ytdlp.update();
-  setInterval(() => ytdlp.update(), 24 * HOUR);
+  const keep = () => installer.keepCurrent().catch((e) => log(`yt-dlp update: ${e.message}`));
+  keep();
+  setInterval(keep, 24 * HOUR);
 }
 
 let closing = false;

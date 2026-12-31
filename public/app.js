@@ -1106,7 +1106,7 @@ function drawSources() {
     : cardBody(h('div', { class: 'input-group' }, folder, addFolder));
   const web = hasWeb();
   const yt = S.ytdlp || {};
-  const install = btn(yt.installing ? 'Installing' : 'Install yt-dlp', async () => {
+  const install = btn(yt.installing ? 'Installing' : yt.stale ? 'Install a current copy' : 'Install yt-dlp', async () => {
     install.disabled = true;
     install.textContent = 'Installing';
     try {
@@ -1120,6 +1120,15 @@ function drawSources() {
   const webCard = card('Videos from YouTube or Twitch', 'Optional', cardBody(
     h('p', { class: 'text-secondary' }, 'A channel, a playlist or one video can be downloaded and played like a file. That needs yt-dlp, a separate free program (about 40 MB from its releases on GitHub).'),
     yt.canInstall ? install : h('div', { class: 'text-secondary small' }, 'It cannot be installed from here on this machine. Put yt-dlp on the PATH and start the service again.'),
+    yt.error ? h('div', { class: 'small text-danger mt-2' }, `The last try did not work: ${yt.error}`) : null));
+  // The yt-dlp in use is behind and cannot update itself. The service fetches a copy of its
+  // own when it can, so this shows only when that did not work or cannot be done here.
+  const staleCard = !yt.stale ? null : card('yt-dlp is out of date', null, cardBody(
+    h('p', { class: 'mb-2' }, `This machine's yt-dlp is ${yt.stale.version} and ${yt.stale.latest} is out. It cannot update itself: ${yt.stale.why}. An old yt-dlp gets its downloads refused.`),
+    yt.canInstall
+      ? h('div', { class: 'd-flex flex-wrap align-items-center gap-3' }, install,
+        h('span', { class: 'text-secondary small' }, 'About 40 MB, kept in the data folder.'))
+      : h('div', { class: 'text-secondary small' }, 'Update it the way it was installed, then start the service again.'),
     yt.error ? h('div', { class: 'small text-danger mt-2' }, `The last try did not work: ${yt.error}`) : null));
 
   // A channel's playlists are sources of their own. They fold away under the channel.
@@ -1153,6 +1162,7 @@ function drawSources() {
     : empty(web ? 'No sources yet. Add the YouTube channel above to bring in every VOD on it, without the Shorts. Its playlists are added too.' : 'No sources yet. Choose the folder your videos are in.'));
 
   fill($('#sources'),
+    staleCard ? h('div', { class: 'mb-3' }, staleCard) : null,
     h('div', { class: 'row g-3 mb-3' },
       web ? h('div', { class: 'col-lg-7' }, card('Add a YouTube channel or playlist', null, cardBody(h('div', { class: 'input-group' }, url, add, find), found))) : null,
       h('div', { class: web ? 'col-lg-5' : 'col-lg-7' }, card('Add a folder of videos', null, folderBody)),
