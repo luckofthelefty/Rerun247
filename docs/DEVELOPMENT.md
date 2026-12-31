@@ -431,16 +431,20 @@ for an hour with one video change.
 from ffmpeg's documentation and OBS's names. A broadcast of many hours in several qualities has not been
 run. HEVC and AV1 are not requested. There is no vertical second picture ("dual format").
 
-**Docker on Linux.** Nothing here has run on a Linux machine yet. What is written:
+**Docker on Linux.** Tried once, on an Intel N100 (Alder Lake-N UHD Graphics, 2026-12-31).
+The image built with jellyfin-ffmpeg 8.1.4, the check at the start passed, the chip and its
+driver were read, and Twitch answered: "Your GPU is not currently supported by Twitch
+Enhanced Broadcasting." The broadcast went out in one quality, with the Quick Sync chain
+on ffmpeg 8 at full speed across a video change. So the several-quality chain below has
+never run, and it needs a chip Twitch accepts. What is written:
 
 - **The image needs ffmpeg 8.** The default image has jellyfin-ffmpeg 7, which refuses a
   second video stream in FLV. Build with
   `docker compose build --build-arg FFMPEG_PACKAGE=jellyfin-ffmpeg8`. At its start the
   service writes two tiny video streams into one FLV (`muxTrialArgs`) and offers the
-  setting only if that works. The Quick Sync chain for one quality has only run on
-  version 7.
-- **Twitch's answer.** OBS makes this exchange from Linux, so Twitch is expected to answer.
-  Which encoder it names for an Intel chip on Linux isn't known. Quick Sync names map to
+  setting only if that works.
+- **Twitch's answer.** Twitch decides by the graphics chip. Which encoder it names for an
+  Intel chip it accepts on Linux isn't known. Quick Sync names map to
   `h264_qsv`. A VAAPI name maps to `h264_vaapi`, or to `h264_qsv` when that is the
   machine's encoder, since both reach the same chip.
 - **On the chip from start to finish** (`gpuTracksGraph` in `lib/ffargs.js`). When every
