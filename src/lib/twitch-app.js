@@ -9,9 +9,9 @@
 // page. The app is registered at dev.twitch.tv/console as type Public, with
 // http://localhost as its redirect address (it is never used).
 //
-// Empty until the app is registered: then every sign-in needs the person's own Client ID,
-// as it did before.
-export const SHARED_CLIENT_ID = '';
+// The app is "Rerun 24/7" on Twitch, which is the name people see when they approve a
+// sign-in. Were this ever empty, every sign-in would need the person's own Client ID.
+export const SHARED_CLIENT_ID = 'vz5lotcqanwjghyu637gme845jml0x';
 
 const clean = (v) => String(v || '').trim();
 
