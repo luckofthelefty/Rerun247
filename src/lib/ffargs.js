@@ -44,6 +44,8 @@ function trackEncoder(t, i) {
         ...(t.aq ? [v('spatial-aq'), '1'] : [])];
     case 'h264_qsv':
       return [v('c'), 'h264_qsv', v('preset'), t.preset || 'medium', v('profile'), t.profile, ...rate, v('forced_idr'), '1'];
+    case 'h264_vaapi':
+      return [v('c'), 'h264_vaapi', v('rc_mode'), 'CBR', v('profile'), t.profile, ...rate];
     case 'h264_amf':
       return [v('c'), 'h264_amf', v('usage'), 'transcoding', v('quality'), t.preset || 'balanced', v('rc'), 'cbr', v('profile'), t.profile, ...rate];
     default:
@@ -66,6 +68,7 @@ function tracksGraph(s, overlay, input, fade) {
     if (Math.abs(t.fps - s.fps) > 0.01) steps.push(`fps=${t.fpsText}`);
     if (t.width !== s.width || t.height !== s.height) steps.push(`scale=${t.width}:${t.height}:flags=bicubic`, 'setsar=1');
     if (t.encoder === 'h264_qsv') steps.push('format=nv12');
+    if (t.encoder === 'h264_vaapi') steps.push('format=nv12', 'hwupload');
     parts.push(`[p${i}]${steps.join(',') || 'null'}[v${i}]`);
   });
   return parts.join(';');
@@ -147,9 +150,9 @@ export function veilAlpha(fade) {
   const level = out ? `max(1-T/${sec}\\,(T-${out})/${sec})` : `1-T/${sec}`;
   return `255*clip(${level}\\,0\\,1)`;
 }
-function gpuGraph(s, overlay, input, fade = null) {
+function gpuGraph(s, overlay, input, fade = null, end = 'out', spare = 24) {
   const { width: w, height: h, fps } = s;
-  const parts = [`[0:v:0]scale_vaapi=w=${w}:h=${h}:format=nv12:extra_hw_frames=24,fps=${fps},hwmap=derive_device=qsv,format=qsv[main]`];
+  const parts = [`[0:v:0]scale_vaapi=w=${w}:h=${h}:format=nv12:extra_hw_frames=${spare},fps=${fps},hwmap=derive_device=qsv,format=qsv[main]`];
   let last = 'main';
   if (overlay) {
     parts.push(`[${input}:v]scale=${overlay.width}:-1,${GPU_TAG}[tag]`);
@@ -162,8 +165,24 @@ function gpuGraph(s, overlay, input, fade = null) {
     parts.push(`[${last}][veil]overlay_qsv=x=0:y=0:w=${w}:h=${h}:shortest=1[faded]`);
     last = 'faded';
   }
-  // The last label is always [out], whatever the last step was.
-  return parts.join(';').replace(new RegExp(`\\[${last}\\]$`), '[out]');
+  // The last label is always the same, whatever the last step was.
+  return parts.join(';').replace(new RegExp(`\\[${last}\\]$`), `[${end}]`);
+}
+
+// Enhanced Broadcasting on the chip: the picture made as above, then split, and each smaller
+// quality brought to its own rate and size there too, so no frame comes back to the
+// processor. Written from ffmpeg's documentation and not yet run on an Intel chip. A video
+// this fails on is played again the software way (player.js).
+function gpuTracksGraph(s, overlay, input, fade = null) {
+  const n = s.tracks.length;
+  const parts = [gpuGraph(s, overlay, input, fade, 'pic', 64), `[pic]split=${n}${s.tracks.map((_, i) => `[p${i}]`).join('')}`];
+  s.tracks.forEach((t, i) => {
+    const steps = [];
+    if (Math.abs(t.fps - s.fps) > 0.01) steps.push(`fps=${t.fpsText}`);
+    if (t.width !== s.width || t.height !== s.height) steps.push(`scale_qsv=w=${t.width}:h=${t.height}`);
+    parts.push(`[p${i}]${steps.join(',') || 'null'}[v${i}]`);
+  });
+  return parts.join(';');
 }
 
 // Whether the chip can take this file's picture all the way. `info` is what parseProbe read.
@@ -176,7 +195,8 @@ const GPU_FORMS = {
   av1: ['yuv420p', 'yuv420p10le'],
 };
 export function gpuFits(s, info) {
-  if (!s || s.encoder !== 'h264_qsv' || s.gpuPicture === false || hasTracks(s)) return false;
+  if (!s || s.encoder !== 'h264_qsv' || s.gpuPicture === false) return false;
+  if (hasTracks(s) && !s.tracks.every((t) => t.encoder === 'h264_qsv')) return false;
   if (!info || !info.width || !info.height) return false;
   if (!(GPU_FORMS[info.codec] || []).includes(info.pix)) return false;
   if (info.rotated || info.stretched) return false;
@@ -190,7 +210,7 @@ function outputArgs(s, audioInput, overlay = null, fade = null, gpu = false) {
   const f = fadeFilters(fade);
   const many = hasTracks(s);
   const picture = many
-    ? ['-filter_complex', tracksGraph(s, overlay, audioInput + 1, fade), ...s.tracks.flatMap((_, i) => ['-map', `[v${i}]`])]
+    ? ['-filter_complex', (gpu ? gpuTracksGraph : tracksGraph)(s, overlay, audioInput + 1, fade), ...s.tracks.flatMap((_, i) => ['-map', `[v${i}]`])]
     : gpu
     ? ['-filter_complex', gpuGraph(s, overlay, audioInput + 1, fade), '-map', '[out]']
     : overlay
@@ -210,7 +230,26 @@ const HEAD = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-nostats', '-pr
 const SILENCE = ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'];
 
 function device(s) {
-  return s.encoder === 'h264_vaapi' ? ['-vaapi_device', s.vaapiDevice || '/dev/dri/renderD128'] : [];
+  const vaapi = hasTracks(s) ? s.tracks.some((t) => t.encoder === 'h264_vaapi') : s.encoder === 'h264_vaapi';
+  return vaapi ? ['-vaapi_device', s.vaapiDevice || '/dev/dri/renderD128'] : [];
+}
+
+// Two tiny video streams into one FLV that goes nowhere: whether this ffmpeg can send
+// several qualities in one stream at all. ffmpeg learned that with version 8; an older one
+// refuses the second stream before it writes anything.
+export function muxTrialArgs() {
+  return ['-hide_banner', '-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=s=64x64:r=5', '-frames:v', '2',
+    '-filter_complex', '[0:v]split=2[a][b]', '-map', '[a]', '-map', '[b]', '-c:v', 'libx264', '-preset', 'ultrafast', '-f', 'flv', 'pipe:1'];
+}
+
+// What ffmpeg says about the VAAPI device when asked to open it: the driver's own name and
+// version are in there.
+export function driverTrialArgs(s = {}) {
+  return ['-hide_banner', '-nostdin', '-v', 'verbose', '-init_hw_device', `vaapi=va:${s.vaapiDevice || '/dev/dri/renderD128'}`, '-f', 'lavfi', '-i', 'color=s=16x16:r=1', '-frames:v', '1', '-f', 'null', '-'];
+}
+export function parseDriver(text) {
+  const m = /VAAPI driver:\s*(.+?)\.?\s*$/m.exec(String(text || ''));
+  return m ? m[1].trim() : '';
 }
 
 // Half a second of a moving test picture through the encoder into nothing, with the settings

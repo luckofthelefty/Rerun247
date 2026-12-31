@@ -370,8 +370,9 @@ and only then the audio and everything after. Anything unexpected opens the gate
 ## Enhanced Broadcasting
 
 Twitch's name for a stream that carries several qualities, each encoded on the streamer's
-PC. Twitch serves them as the quality menu without transcoding. It is a Windows app setting
-(Settings, Stream, Advanced), off by default.
+PC. Twitch serves them as the quality menu without transcoding. It is a setting (Settings,
+Stream, Advanced), off by default. The Windows app has it. The Docker version has it when
+its image is built with ffmpeg 8 (the last part of this section), and that has not been run yet.
 
 **The exchange** (`src/lib/enhanced.js`, pure and tested, with `src/enhance.js` making the
 request). Before a broadcast starts, the app posts a description of the PC to
@@ -384,7 +385,12 @@ profile), the audio bitrate, the ingest address and a configuration id, which is
 to the stream key as `?clientConfigId=`. A status of `error` carries a message that the
 page shows. OBS does the same exchange. Its source was read for the shape of the request
 and none of its code is used. The client identifies itself as `rerun247`. The hardware is
-read once per run with one PowerShell command (`Get-CimInstance` and two registry reads).
+read once per run. On Windows that is one PowerShell command (`Get-CimInstance` and two
+registry reads). On Linux it is the machine's own files (`askLinux` in `src/enhance.js`,
+with `linuxCapabilities` in `src/lib/enhanced.js` shaping it the way OBS does from Linux):
+the chips with a render node in `/sys/class/drm`, named from `pci.ids`, the processor from
+`/proc/cpuinfo`, the distribution from `/etc/os-release`, and the driver name ffmpeg prints
+when it opens the VAAPI device.
 
 **The answer is validated before it reaches a command line** (`readTrack`). Numbers are
 clamped, presets and profiles come from allow-lists, a codec other than H.264 is refused,
@@ -399,13 +405,13 @@ settings (`-b:v:2` and so on). Keyframes are forced at the same timestamps in ev
 cleanly. The feeder writes one video stream per quality, largest first, plus the audio. The
 standby picture is made the same way. The pusher maps them all into one FLV. ffmpeg 9.1
 (the app's) writes multi-track FLV. 6.1 refuses a second video stream, which is why
-`npm run smoke:tracks` needs `FFMPEG_PATH` set to a newer ffmpeg than npm installs. The
-Linux Quick Sync chain is not used with several qualities.
+`npm run smoke:tracks` needs `FFMPEG_PATH` set to a newer ffmpeg than npm installs.
 
 **Fallback to one quality** (`enhancedPlan` and `dropEnhanced` in `src/engine.js`, with
 every case covered by `npm run sim:enhanced`). The stream goes out in one quality when:
 
-- the machine isn't Windows
+- the machine is neither Windows nor Linux, or its ffmpeg can't send several video streams
+  in one FLV
 - the server in Settings isn't Twitch's (the preview, a file)
 - Twitch doesn't answer within ten seconds, refuses the PC, or returns a single quality
 - the first video or standby picture fails immediately (treated as the encoder refusing
@@ -421,9 +427,30 @@ Broadcast card lists the qualities going out, or the reason there are none.
 That run used a script around the engine. The Windows app later ran three qualities live
 for an hour with one video change.
 
-**Untested.** Quick Sync and AMD (`h264_qsv`, `h264_amf`) are written from ffmpeg's
-documentation and OBS's names. A broadcast of many hours in several qualities has not been
+**Untested.** Quick Sync, AMD and VAAPI (`h264_qsv`, `h264_amf`, `h264_vaapi`) are written
+from ffmpeg's documentation and OBS's names. A broadcast of many hours in several qualities has not been
 run. HEVC and AV1 are not requested. There is no vertical second picture ("dual format").
+
+**Docker on Linux.** Nothing here has run on a Linux machine yet. What is written:
+
+- **The image needs ffmpeg 8.** The default image has jellyfin-ffmpeg 7, which refuses a
+  second video stream in FLV. Build with
+  `docker compose build --build-arg FFMPEG_PACKAGE=jellyfin-ffmpeg8`. At its start the
+  service writes two tiny video streams into one FLV (`muxTrialArgs`) and offers the
+  setting only if that works. The Quick Sync chain for one quality has only run on
+  version 7.
+- **Twitch's answer.** OBS makes this exchange from Linux, so Twitch is expected to answer.
+  Which encoder it names for an Intel chip on Linux isn't known. Quick Sync names map to
+  `h264_qsv`. A VAAPI name maps to `h264_vaapi`, or to `h264_qsv` when that is the
+  machine's encoder, since both reach the same chip.
+- **On the chip from start to finish** (`gpuTracksGraph` in `lib/ffargs.js`). When every
+  quality is Quick Sync's and the video fits the chip chain, the picture is made as for one
+  quality, then split, and each smaller quality is scaled on the chip (`scale_qsv`). A
+  video this fails on is played again with the picture made on the processor and only the
+  encoding on the chip, the way the Windows app does it. If that fails too the broadcast
+  restarts in one quality.
+- **The chip needs to be in the container** (`/dev/dri` in `docker-compose.yml`).
+  Without it the On air tab says no graphics chip was found.
 
 ## yt-dlp updates
 

@@ -1,6 +1,6 @@
 // Runs the ffmpeg processes: one pusher for the broadcast, one feeder per video.
 import { spawn as realSpawn } from 'node:child_process';
-import { feederArgs, standbyArgs, pusherArgs, parseProbe, parseProgress, withoutKey, gpuFits, hasTracks } from './lib/ffargs.js';
+import { feederArgs, standbyArgs, pusherArgs, parseProbe, parseProgress, withoutKey, gpuFits } from './lib/ffargs.js';
 import { gpuVerdict, fellBehind, GPU_STRIKES, SLOW_WINDOW_MS } from './lib/gpu-try.js';
 import { streamFrom } from './fragmented.js';
 import { gateStream } from './lib/ts-gate.js';
@@ -230,7 +230,7 @@ export function createPlayer({ ffmpeg, log, getKey = () => '', spawn = realSpawn
         }
         return { start: from.time, r: await play(feederArgs(settings, 'pipe:0', { hasAudio: opts.hasAudio, overlay: opts.overlay, fade: fade(from.time), gpu }), { ...opts, startSec: from.time, input: from.stream, gpu }) };
       };
-      const wanted = chipChain && settings.encoder === 'h264_qsv' && settings.gpuPicture !== false && !hasTracks(settings);
+      const wanted = chipChain && settings.encoder === 'h264_qsv' && settings.gpuPicture !== false;
       if (!wanted) { gpuStrikes = 0; gpuSlow = false; }
       if (!wanted || gpuSlow || gpuStrikes >= GPU_STRIKES || !gpuFits(settings, await probe(file))) return (await once(false)).r;
       const first = await once(true);

@@ -178,7 +178,7 @@ test('the standby picture goes out in the same qualities, and the pusher passes 
   const p = pusherArgs('rtmps://ingest.global-contribute.live-video.net/app/k?clientConfigId=x', { tracks: 5 }).join(' ');
   assert.ok(p.includes('-map 0:v:0 -map 0:v:1 -map 0:v:2 -map 0:v:3 -map 0:v:4 -map 0:a:0 -c copy -f flv'));
   assert.ok(pusherArgs('rtmps://live.twitch.tv/app/k').join(' ').includes('-i pipe:0 -map 0:v:0 -map 0:a:0 -c copy'));
-  // The picture is never made on the graphics chip's own chain with several qualities.
+  // With several qualities the chip's own chain is for Quick Sync tracks only, and these are NVIDIA's.
   const info = { width: 1920, height: 1080, codec: 'h264', pix: 'yuv420p' };
   assert.ok(gpuFits({ ...s1080, encoder: 'h264_qsv' }, info));
   assert.ok(!gpuFits({ ...s, encoder: 'h264_qsv' }, info));
@@ -218,4 +218,109 @@ test('the settings: off until switched on, limits kept within reason, and a chan
   assert.equal(cleanSettings({ category: 'Always On' }, on).enhanced, true);
   assert.ok(!('tracks' in cleanSettings({ tracks: [{ encoder: 'x' }] })), 'the qualities only ever come from Twitch');
   assert.ok(needsRestart(DEFAULTS, on) && needsRestart(on, auto) && !needsRestart(on, { ...on, category: 'x' }));
+});
+
+// ---- Linux (the Docker version) ----
+
+const PCI = ['# a comment', '1002  Advanced Micro Devices, Inc. [AMD/ATI]', '\t7480  Navi 33 [Radeon RX 7600/7600 XT/7600M XT/7600S/7700S / PRO W7600]',
+  '8086  Intel Corporation', '\t46d0  Alder Lake-N [UHD Graphics]', '\t\t8086 0000  a subsystem line', '\t46d1  Alder Lake-N [UHD Graphics]', '\t9a49  TigerLake-LP GT2 [Iris Xe Graphics]',
+  '10de  NVIDIA Corporation', '\t1bb1  GP104GL [Quadro P4000]', 'C 03  Display controller'].join('\n');
+
+test('a card is named from the PCI id list by its two numbers', async () => {
+  const { pciName } = await import('./enhanced.js');
+  assert.deepEqual(pciName(PCI, 0x8086, 0x46d1), { vendor: 'Intel Corporation', device: 'Alder Lake-N [UHD Graphics]' });
+  assert.deepEqual(pciName(PCI, 0x10de, 0x1bb1), { vendor: 'NVIDIA Corporation', device: 'GP104GL [Quadro P4000]' });
+  assert.deepEqual(pciName(PCI, 0x8086, 0x1bb1), { vendor: 'Intel Corporation', device: '' }, 'another vendor\'s device is not taken');
+  assert.deepEqual(pciName(PCI, 0x8086, 0x0000), { vendor: 'Intel Corporation', device: '' }, 'a subsystem line is not a device');
+  assert.deepEqual(pciName('', 0x8086, 0x46d1), { vendor: '', device: '' });
+});
+
+test('a Linux machine is described from its own files, in the shape OBS sends from Linux', async () => {
+  const { linuxCapabilities } = await import('./enhanced.js');
+  const raw = {
+    osRelease: 'PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"\nNAME="Debian GNU/Linux"\nVERSION_ID="12"\nID=debian\n',
+    cpuinfo: 'processor\t: 0\nmodel name\t: Intel(R) N100\nphysical id\t: 0\ncpu cores\t: 4\n\nprocessor\t: 1\nmodel name\t: Intel(R) N100\nphysical id\t: 0\ncpu cores\t: 4\n',
+    cpuKHz: 3400000,
+    cards: [{ node: 'renderD128', vendor: '0x8086', device: '0x46d1', vram: '', gtt: '' }, { node: 'renderD129', vendor: '0x1002', device: '0x7480', vram: '8573157376', gtt: '16000000000' }, { node: 'renderD130', vendor: '', device: '' }],
+    pciIds: PCI,
+    driver: 'Intel iHD driver for Intel(R) Gen Graphics - 25.2.6 (a1b2c3)',
+    uname: { sysname: 'Linux', release: '6.1.0-28-amd64', version: '#1 SMP PREEMPT_DYNAMIC Debian 6.1.119-1 (2024-11-22)', machine: 'x86_64' },
+  };
+  const base = { cpuName: 'Intel(R) N100', cores: 4, speedMHz: 800, totalMem: 8e9, freeMem: 3e9, release: '6.1.0-28-amd64', arch: 'x64' };
+  const c = linuxCapabilities(raw, base, 'h264_qsv');
+  assert.deepEqual(c.gpu.map((g) => g.model), ['UHD Graphics', 'Radeon RX 7600/7600 XT/7600M XT/7600S/7700S / PRO W7600'], 'the encoding chip first, a node with no card left out');
+  assert.deepEqual(c.gpu[0], { model: 'UHD Graphics', vendor_id: 0x8086, device_id: 0x46d1, dedicated_video_memory: 0, shared_system_memory: 0, driver_version: 'Intel iHD driver for Intel(R) Gen Graphics - 25.2.6 (a1b2c3)' });
+  assert.deepEqual([c.gpu[1].dedicated_video_memory, c.gpu[1].shared_system_memory, c.gpu[1].driver_version], [8573157376, 16000000000, 'Unknown']);
+  assert.deepEqual(c.cpu, { physical_cores: 4, logical_cores: 4, speed: 3400, name: 'Intel(R) N100' });
+  assert.deepEqual(c.system, { version: 'Linux 6.1.0-28-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.119-1 (2024-11-22)', name: 'Debian GNU/Linux', build: 0, release: '12', revision: '', bits: 64, arm: false, armEmulation: false });
+  assert.equal(c.gaming_features, null);
+  // Without the encoder named, a card of its own goes before the processor's graphics.
+  assert.equal(linuxCapabilities(raw, base, 'libx264').gpu[0].vendor_id, 0x1002);
+  // With nothing read there is still a description, with no chip in it.
+  const bare = linuxCapabilities(null, base);
+  assert.equal(bare.gpu.length, 0);
+  assert.deepEqual([bare.system.name, bare.system.release, bare.cpu.speed, bare.cpu.physical_cores], ['Linux-based distribution', 'unknown', 800, 4]);
+  // A chip that is in no list still has a name, and a long version line is cut.
+  const odd = linuxCapabilities({ cards: [{ vendor: '0x8086', device: '0xffff' }], uname: { sysname: 'Linux', release: 'r', version: 'v'.repeat(300), machine: 'aarch64' } }, base);
+  assert.equal(odd.gpu[0].model, 'Graphics 8086:ffff');
+  assert.equal(odd.system.version.length, 128);
+  assert.ok(odd.system.arm);
+});
+
+const qsvAnswer = (type = 'obs_qsv11_v2') => {
+  const a = answer();
+  a.encoder_configurations = a.encoder_configurations.slice(0, 3).map((e) => ({ ...e, type, settings: { bitrate: e.settings.bitrate, bframes: 2, keyint_sec: 2, profile: 'high', target_usage: 'TU4' } }));
+  return a;
+};
+
+test('VAAPI named by Twitch: Quick Sync where the machine encodes with it, VAAPI where it does not', () => {
+  assert.equal(encoderFamily('ffmpeg_vaapi_tex'), 'h264_vaapi');
+  assert.equal(encoderFamily('hevc_ffmpeg_vaapi_tex'), '');
+  assert.deepEqual(readConfig(qsvAnswer('ffmpeg_vaapi_tex'), { key: KEY, hw: 'h264_qsv' }).tracks.map((t) => [t.encoder, t.preset]), [['h264_qsv', 'medium'], ['h264_qsv', 'medium'], ['h264_qsv', 'medium']]);
+  const p = readConfig(qsvAnswer('ffmpeg_vaapi_tex'), { key: KEY, hw: 'h264_vaapi' });
+  assert.deepEqual(p.tracks.map((t) => t.encoder), ['h264_vaapi', 'h264_vaapi', 'h264_vaapi']);
+  const args = feederArgs({ ...s1080, encoder: 'h264_vaapi', tracks: p.tracks, audioBitrateK: 160 }, 'in.mp4');
+  const text = args.join(' ');
+  assert.ok(text.includes('-vaapi_device /dev/dri/renderD128'), 'the qualities are sent up to the chip, so it is named');
+  assert.ok(args[args.indexOf('-filter_complex') + 1].includes('[p1]scale=1280:720:flags=bicubic,setsar=1,format=nv12,hwupload[v1]'));
+  assert.ok(text.includes('-c:v:2 h264_vaapi -rc_mode:v:2 CBR -profile:v:2 high -b:v:2 1000k -maxrate:v:2 1000k -bufsize:v:2 2000k -g:v:2 60 -bf:v:2 2'));
+  // NVENC tracks on a machine that has neither: no VAAPI device is asked for.
+  assert.ok(!feederArgs(withPlan(), 'in.mp4').includes('-vaapi_device'));
+});
+
+test('with Quick Sync every quality is made on the chip, and only then', () => {
+  const tracks = readConfig(qsvAnswer(), { key: KEY, hw: 'h264_qsv' }).tracks;
+  const s = { ...s1080, encoder: 'h264_qsv', tracks, audioBitrateK: 160 };
+  const info = { width: 1920, height: 1080, codec: 'h264', pix: 'yuv420p' };
+  assert.ok(gpuFits(s, info));
+  assert.ok(!gpuFits({ ...s, gpuPicture: false }, info));
+  assert.ok(!gpuFits({ ...s, tracks: [tracks[0], { ...tracks[1], encoder: 'libx264' }] }, info), 'a quality another encoder makes has to come down to the processor');
+  assert.ok(!gpuFits({ ...withPlan(), encoder: 'h264_qsv' }, info));
+  const a = feederArgs(s, 'in.mp4', { gpu: true, overlay: { file: 'tag.png', x: 1400, y: 40, width: 480 }, fade: { sec: 1, end: 600 } });
+  const graph = a[a.indexOf('-filter_complex') + 1];
+  assert.ok(graph.startsWith('[0:v:0]scale_vaapi=w=1920:h=1080:format=nv12:extra_hw_frames=64,fps=60,hwmap=derive_device=qsv,format=qsv[main]'), graph);
+  assert.ok(graph.includes('overlay_qsv=x=0:y=0:w=1920:h=1080:shortest=1[pic];[pic]split=3[p0][p1][p2]'), graph);
+  assert.ok(graph.endsWith('[p0]null[v0];[p1]scale_qsv=w=1280:h=720[v1];[p2]fps=30,scale_qsv=w=852:h=480[v2]'), graph);
+  assert.ok(!/\bscale=1280|format=yuv420p|hwdownload/.test(graph), 'nothing is scaled or brought down on the processor');
+  const text = a.join(' ');
+  assert.ok(text.includes('-hwaccel vaapi -hwaccel_device va -hwaccel_output_format vaapi'));
+  assert.ok(text.includes('-map [v0] -map [v1] -map [v2] -map 0:a:0'));
+  assert.ok(text.includes('-c:v:1 h264_qsv -preset:v:1 medium -profile:v:1 high -b:v:1 2500k'));
+  // One quality on the chip is the chain it always was.
+  const one = feederArgs({ ...s1080, encoder: 'h264_qsv' }, 'in.mp4', { gpu: true });
+  assert.ok(one[one.indexOf('-filter_complex') + 1].endsWith('extra_hw_frames=24,fps=60,hwmap=derive_device=qsv,format=qsv[out]'));
+  // The same video the software way: made once on the processor, each quality handed to Quick Sync.
+  const soft = feederArgs(s, 'in.mp4');
+  assert.ok(soft[soft.indexOf('-filter_complex') + 1].includes('[p1]scale=1280:720:flags=bicubic,setsar=1,format=nv12[v1]'));
+});
+
+test('whether this ffmpeg can send several qualities, and what the chip\'s driver is called', async () => {
+  const { muxTrialArgs, driverTrialArgs, parseDriver } = await import('./ffargs.js');
+  const m = muxTrialArgs().join(' ');
+  assert.ok(m.includes('split=2[a][b] -map [a] -map [b]') && m.endsWith('-f flv pipe:1'));
+  assert.ok(driverTrialArgs({ vaapiDevice: '/dev/dri/renderD129' }).join(' ').includes('-init_hw_device vaapi=va:/dev/dri/renderD129'));
+  assert.ok(driverTrialArgs().join(' ').includes('vaapi=va:/dev/dri/renderD128'));
+  const said = '[AVHWDeviceContext @ 0x55] libva: VA-API version 1.22.0\n[AVHWDeviceContext @ 0x55] Initialised VAAPI connection: version 1.22\n[AVHWDeviceContext @ 0x55] VAAPI driver: Intel iHD driver for Intel(R) Gen Graphics - 25.2.6 (a1b2c3).\n[AVHWDeviceContext @ 0x55] Driver not found in known nonstandard list, using standard behaviour.\n';
+  assert.equal(parseDriver(said), 'Intel iHD driver for Intel(R) Gen Graphics - 25.2.6 (a1b2c3)');
+  assert.equal(parseDriver('Failed to initialise VAAPI connection'), '');
 });

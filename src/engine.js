@@ -96,7 +96,7 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
       log(`Enhanced Broadcasting is not used for this broadcast: ${why}`);
       return null;
     };
-    if (!enhance || !enhance.available) return no('it is only in the Windows app');
+    if (!enhance || !enhance.available) return no((enhance && enhance.why) || 'it is only in the Windows app');
     if (!twitchIngest(target)) return no('the stream is not going to Twitch');
     if (enhancedOff) return no(enhancedOff);
     try {
@@ -691,7 +691,7 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
     },
     restart: () => cycle('asked for by hand'),
     // Whether Enhanced Broadcasting can be used on this machine at all.
-    canEnhance: !!(enhance && enhance.available),
+    get canEnhance() { return !!(enhance && enhance.available); },
     // For the chat bot's lines around a restart (lib/restart-notes.js): whether a video is
     // going out and for how long, and how far off the next restart on purpose looks.
     air: () => {

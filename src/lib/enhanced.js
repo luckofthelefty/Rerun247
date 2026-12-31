@@ -92,6 +92,83 @@ export function capabilities(raw, base = {}, first = '') {
   };
 }
 
+// The names of a card in the PCI id list (the file pciutils reads), by its two numbers.
+//   text  the list: a vendor line is "8086  Intel Corporation", its devices follow, each
+//         after one tab: "\t46d1  Alder Lake-N [UHD Graphics]"
+export function pciName(text, vendorId, deviceId) {
+  const hex = (n) => Number(n).toString(16).padStart(4, '0');
+  const lines = String(text || '').split(/\r?\n/);
+  const v = hex(vendorId); const d = hex(deviceId);
+  let inside = false; let vendor = '';
+  for (const line of lines) {
+    if (!line || line[0] === '#') continue;
+    if (line[0] !== '\t') {
+      if (inside) break; // the next vendor: the device is not listed
+      if (line.toLowerCase().startsWith(`${v}  `)) { inside = true; vendor = line.slice(6).trim(); }
+    } else if (inside && line[1] !== '\t' && line.slice(1).toLowerCase().startsWith(`${d}  `)) {
+      return { vendor, device: line.slice(7).trim() };
+    }
+  }
+  return { vendor, device: '' };
+}
+
+// The same for a Linux machine, with what its own files say. OBS sends this shape from Linux
+// (its source was read for which fields carry what; none of its code is here).
+//   raw   { osRelease, cpuinfo, cpuKHz, cards: [{ vendor, device, vram, gtt }], pciIds, driver, uname: { sysname, release, version, machine } }
+//         any part may be missing; cards are the ones with a render node in /sys/class/drm
+//   base, first  as for capabilities()
+export function linuxCapabilities(raw, base = {}, first = '') {
+  const r = raw || {};
+  const field = (text, name) => { const m = new RegExp(`^${name}=(.*)$`, 'm').exec(String(text || '')); return m ? m[1].replace(/"/g, '').trim() : ''; };
+  const logical = whole(base.cores, 1, 1024, 1);
+  const perChip = whole((/^cpu cores\s*:\s*(\d+)/m.exec(String(r.cpuinfo || '')) || [])[1], 1, 1024, 0);
+  const chips = new Set(String(r.cpuinfo || '').match(/^physical id\s*:\s*\d+/gm) || []).size || 1;
+  const gpus = [];
+  for (const c of Array.isArray(r.cards) ? r.cards : []) {
+    const vendor = parseInt(String((c && c.vendor) || ''), 16);
+    const device = parseInt(String((c && c.device) || ''), 16);
+    if (!(vendor > 0) || !(device > 0)) continue;
+    const named = pciName(r.pciIds, vendor, device);
+    // "GP104GL [Quadro P4000]" is known as what stands between the brackets.
+    const inBrackets = /\[([^\]]+)\]/.exec(named.device);
+    gpus.push({
+      model: (inBrackets ? inBrackets[1] : named.device || `Graphics ${vendor.toString(16)}:${device.toString(16)}`).slice(0, 120),
+      vendor_id: vendor,
+      device_id: device,
+      dedicated_video_memory: Math.max(0, num(c.vram)),
+      shared_system_memory: Math.max(0, num(c.gtt)),
+      driver_version: 'Unknown',
+    });
+  }
+  const want = VENDOR_OF[first] || (first === 'h264_vaapi' ? VENDORS.intel : 0);
+  const rank = (g) => (g.vendor_id === want ? 0 : g.vendor_id === VENDORS.intel ? 2 : 1);
+  gpus.sort((a, b) => rank(a) - rank(b));
+  // The driver that was asked is the one of the device the encoder uses: the first card's.
+  if (gpus.length && r.driver) gpus[0].driver_version = String(r.driver).slice(0, 120);
+  const u = r.uname || {};
+  return {
+    cpu: {
+      physical_cores: perChip ? Math.min(logical, perChip * chips) : logical,
+      logical_cores: logical,
+      speed: whole(num(r.cpuKHz) / 1000, 1, 100000, whole(base.speedMHz, 1, 100000, 0)),
+      name: String(base.cpuName || 'Unavailable').trim().slice(0, 120),
+    },
+    memory: { total: Math.max(0, num(base.totalMem)), free: Math.max(0, num(base.freeMem)) },
+    gaming_features: null,
+    system: {
+      version: `${u.sysname || 'Linux'} ${u.release || base.release || ''} ${u.version || ''}`.trim().slice(0, 128),
+      name: field(r.osRelease, 'NAME') || 'Linux-based distribution',
+      build: 0,
+      release: field(r.osRelease, 'VERSION_ID') || 'unknown',
+      revision: '',
+      bits: /64/.test(String(u.machine || base.arch || 'x64')) ? 64 : 32,
+      arm: /aarch|arm/i.test(String(u.machine || base.arch || '')),
+      armEmulation: false,
+    },
+    gpu: gpus,
+  };
+}
+
 // What is sent to the configuration service. It carries the stream key: never logged.
 //   s the settings; version the software's own; caps from capabilities()
 export function configRequest({ key, version, caps, settings: s }) {
@@ -131,6 +208,7 @@ export function encoderFamily(type) {
   if (/nvenc/.test(t)) return 'h264_nvenc';
   if (/qsv/.test(t)) return 'h264_qsv';
   if (/amf/.test(t)) return 'h264_amf';
+  if (/vaapi/.test(t)) return 'h264_vaapi';
   if (/x264/.test(t)) return 'libx264';
   return '';
 }
@@ -146,8 +224,12 @@ const among = (v, list, fallback) => (list.includes(String(v || '').toLowerCase(
 
 // One quality as it will be encoded. Everything from the answer is checked here, since it
 // ends up on a command line: numbers within limits, words only from the lists above.
-function readTrack(e) {
-  const encoder = encoderFamily(e && e.type);
+//   hw  the hardware encoder this machine encodes with (Settings, or what Automatic found)
+function readTrack(e, hw = '') {
+  let encoder = encoderFamily(e && e.type);
+  // VAAPI and Quick Sync are two ways to the same Intel chip. A machine that encodes with
+  // Quick Sync goes on doing so when Twitch names the other.
+  if (encoder === 'h264_vaapi' && hw === 'h264_qsv') encoder = 'h264_qsv';
   if (!encoder) throw new Error(`Twitch asked for an encoder this app does not have (${String((e && e.type) || 'none named').slice(0, 40)})`);
   const width = whole(e.width, 64, 3840, 0);
   const height = whole(e.height, 64, 2160, 0);
@@ -198,7 +280,8 @@ export const trackName = (t) => `${t.height}p${Math.round(t.fps)}`;
 //   answer  the JSON that came back
 //   key     the stream key from Settings
 //   secure  whether the server in Settings is an rtmps one
-export function readConfig(answer, { key, secure = true } = {}) {
+//   hw      the hardware encoder this machine encodes with
+export function readConfig(answer, { key, secure = true, hw = '' } = {}) {
   const a = answer && typeof answer === 'object' ? answer : {};
   const status = a.status || {};
   const said = plainText(status.html_en_us);
@@ -206,7 +289,7 @@ export function readConfig(answer, { key, secure = true } = {}) {
   const list = Array.isArray(a.encoder_configurations) ? a.encoder_configurations : [];
   if (!list.length) throw new Error(said ? `Twitch said: ${said}` : 'Twitch named no qualities to send');
   if (list.length > MAX_TRACKS) throw new Error(`Twitch asked for ${list.length} qualities, more than this app sends`);
-  const tracks = list.map(readTrack);
+  const tracks = list.map((e) => readTrack(e, hw));
   const configId = String((a.meta && a.meta.config_id) || '');
   if (!/^[A-Za-z0-9_.:-]{1,120}$/.test(configId)) throw new Error('Twitch gave no configuration id');
 

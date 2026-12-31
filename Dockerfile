@@ -9,12 +9,17 @@ FROM node:22-bookworm-slim
 # neither it nor the python3 that runs it; it can then be added from the Sources tab, which
 # keeps a copy that runs by itself in the data folder.
 ARG WITH_YTDLP=1
+# Version 7 is the ffmpeg the Quick Sync chain has run on for days at a time. Enhanced
+# Broadcasting needs version 8, the first that sends several qualities in one stream:
+#   docker compose build --build-arg FFMPEG_PACKAGE=jellyfin-ffmpeg8
+# pci.ids is the list a graphics chip is named from when Twitch is told about the machine.
+ARG FFMPEG_PACKAGE=jellyfin-ffmpeg7
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl gnupg tzdata \
  && curl -fsSL https://repo.jellyfin.org/jellyfin_team.gpg.key | gpg --dearmor -o /usr/share/keyrings/jellyfin.gpg \
  && echo "deb [signed-by=/usr/share/keyrings/jellyfin.gpg arch=$(dpkg --print-architecture)] https://repo.jellyfin.org/debian bookworm main" > /etc/apt/sources.list.d/jellyfin.list \
  && apt-get update \
- && apt-get install -y --no-install-recommends jellyfin-ffmpeg7 \
+ && apt-get install -y --no-install-recommends "$FFMPEG_PACKAGE" pci.ids \
  && ln -s /usr/lib/jellyfin-ffmpeg/ffmpeg /usr/local/bin/ffmpeg \
  && if [ "$WITH_YTDLP" = "1" ]; then \
       apt-get install -y --no-install-recommends python3 \
