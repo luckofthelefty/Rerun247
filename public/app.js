@@ -27,6 +27,9 @@ function put(el, ...kids) {
 // browser as it is, it would be written out as the word null.
 const fill = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false));
 const icon = (name) => h('i', { class: `bi bi-${name}`, 'aria-hidden': 'true' });
+// The encoder in use: with the setting on Automatic, the one the service's trials came out at.
+const autoEncoder = () => (S.settings && S.settings.encoder === 'auto' && S.status && S.status.encoder && S.status.encoder.auto ? S.status.encoder : null);
+const encoderNow = () => (autoEncoder() ? autoEncoder().name : S.settings.encoder);
 // Enhanced Broadcasting for the broadcast that is on: its qualities, or why it is not in use.
 const enhancedNow = () => (S.status && S.status.enhanced) || null;
 // What the stream is set to come to: with Enhanced Broadcasting, all its qualities together.
@@ -421,7 +424,7 @@ function machineBox() {
     tiles.push(tile('Stream bitrate', m.kbps == null ? 'Measuring' : `${whole(m.kbps)} kbps`, `Set to ${whole(setKbps())} kbps`));
     if (m.speed != null) tiles.push(tile('Speed', `${m.speed.toFixed(2)}x`, m.speed < 0.95 ? 'Falling behind: viewers see it buffer' : dots('Keeping up', m.fps ? `${Math.round(m.fps)} fps` : ''), m.speed < 0.95));
   }
-  if (m.sending && m.gpu != null && s.encoder === 'h264_qsv' && s.gpuPicture && chipChain()) {
+  if (m.sending && m.gpu != null && encoderNow() === 'h264_qsv' && s.gpuPicture && chipChain()) {
     tiles.push(tile('Picture made on', m.gpu ? 'Graphics chip' : 'Processor',
       m.gpu ? 'Decoded, fitted and encoded there' : m.gpuGaveUp === 'slow' ? 'The chip fell behind and was given up on' : m.gpuGaveUp ? 'The chip refused three videos in a row' : 'This video does not suit the chip', !m.gpu && m.gpuGaveUp));
   }
@@ -497,6 +500,7 @@ function drawAir() {
       ? h('div', {}, t ? (t.live ? `Twitch shows ${tw.login} live in ${t.category || 'no category'}, ${t.viewers} watching` : `Twitch shows ${tw.login} offline`) : `Twitch is asked about ${tw.login}`)
       : h('div', { class: 'text-warning' }, 'Twitch is not connected. Connect it in Settings.')),
     tw.connected && !tw.canTitle ? h('div', { class: 'icon-row mt-3' }, icon('exclamation-triangle'), h('div', { class: 'text-warning' }, twTitleNote(tw))) : null,
+    !autoEncoder() || (eb && eb.on) || ['off', 'needs-key'].includes(st.state) ? null : h('div', { class: 'icon-row mt-3' }, icon('cpu'), h('div', {}, `Encoder: ${autoEncoder().label}, chosen automatically`)),
     !eb ? null : h('div', { class: 'icon-row mt-3' }, icon(eb.on ? 'layers' : 'exclamation-triangle'), eb.on
       ? h('div', {}, h('div', {}, `Enhanced Broadcasting: ${eb.tracks.map((x) => x.name).join(', ')}`), eb.note ? h('div', { class: 'text-secondary' }, `Twitch said: ${eb.note}`) : null)
       : h('div', { class: 'text-warning' }, `Enhanced Broadcasting is not in use: ${eb.why}. The stream goes out in one quality.`)),
@@ -1358,14 +1362,15 @@ function drawSettings() {
         text('ingest', 'Twitch server', 'col-md-6'),
         field('Picture', f.quality, 'col-md-6'),
         choice('encoder', 'Encoder', S.platform === 'win32'
-          ? [['libx264', 'Software (x264), the processor'], ['h264_nvenc', 'NVIDIA graphics card'], ['h264_qsv', 'Intel graphics (Quick Sync)'], ['h264_amf', 'AMD graphics card']]
-          : [['libx264', 'Software (x264)'], ['h264_qsv', 'Intel Quick Sync'], ['h264_vaapi', 'Intel or AMD (VAAPI)'], ['h264_nvenc', 'NVIDIA']], 'col-md-6'),
+          ? [['auto', 'Automatic: a graphics card if one works'], ['libx264', 'Software (x264), the processor'], ['h264_nvenc', 'NVIDIA graphics card'], ['h264_qsv', 'Intel graphics (Quick Sync)'], ['h264_amf', 'AMD graphics card']]
+          : [['auto', 'Automatic: a graphics chip if one works'], ['libx264', 'Software (x264)'], ['h264_qsv', 'Intel Quick Sync'], ['h264_vaapi', 'Intel or AMD (VAAPI)'], ['h264_nvenc', 'NVIDIA']], 'col-md-6'),
         !chipChain() ? null : field('With Intel Quick Sync, the picture is made', (f.gpuPicture = select([['on', 'On the graphics chip from start to finish'], ['off', 'On the processor, and only encoded on the chip']], s.gpuPicture ? 'on' : 'off')), 'col-12'),
         !S.canEnhance ? null : field('Enhanced Broadcasting', (f.enhanced = select([['off', 'Off: one quality is sent'], ['on', 'On: the qualities Twitch asks this PC for']], s.enhanced ? 'on' : 'off')), 'col-md-6'),
         !S.canEnhance ? null : field('Most qualities to send', (f.enhancedTracks = select([['0', 'Twitch decides'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']], String(s.enhancedTracks || 0))), 'col-md-3'),
         !S.canEnhance ? null : field('Most bitrate in all (kbps)', (f.enhancedBitrateK = input({ type: 'number', min: 1500, max: 30000, step: 100, value: s.enhancedBitrateK || '', placeholder: 'Twitch decides' })), 'col-md-3'),
         h('div', { class: 'col-12 small text-secondary' },
           h('div', {}, S.canEnhance ? 'A change to the stream key, the server, the picture, the encoder or Enhanced Broadcasting restarts the broadcast, and the video picks up where it was.' : 'A change to the stream key, the server, the picture or the encoder restarts the broadcast, and the video picks up where it was.'),
+          s.encoder !== 'auto' ? null : h('div', {}, `Automatic tries the graphics encoders this machine could have (${S.platform === 'win32' ? 'NVIDIA, AMD, then Intel' : 'NVIDIA, Intel Quick Sync, then VAAPI'}) and uses the first that works, else the processor. It looks again each time the broadcast is restarted.${autoEncoder() ? ` Right now: ${autoEncoder().label}.` : ''}`),
           !chipChain() ? null : h('div', {}, 'Where the picture is made changes with the next video. On the graphics chip the processor no longer decodes or fits it. A video with a different aspect ratio, or one the chip cannot decode, is made on the processor.'),
           !S.canEnhance ? null : h('div', {}, 'Enhanced Broadcasting gives viewers a quality menu (1080p, 720p, 480p and lower). This PC makes every quality on its graphics card, with the Picture above as the largest, and Twitch chooses the qualities and bitrates each time the broadcast starts. It needs an NVIDIA, AMD or Intel graphics card and Twitch as the server. If it cannot be used the stream goes out in one quality, and the On air tab says why.'),
           !S.canEnhance ? null : h('div', {}, 'To choose the qualities Twitch is sent a description of this PC along with the stream key: its processor, memory, Windows version, and graphics card with its driver. OBS sends the same.'),

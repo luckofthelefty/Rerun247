@@ -12,7 +12,8 @@ export const DEFAULTS = {
   streamKey: '',
   width: 1920, height: 1080, fps: 60,
   videoBitrateK: 6000, audioBitrateK: 160,
-  encoder: 'libx264', preset: 'veryfast', vaapiDevice: '/dev/dri/renderD128',
+  encoder: 'auto',                        // a graphics card if one works, else the processor (lib/encoder-pick.js)
+  preset: 'veryfast', vaapiDevice: '/dev/dri/renderD128',
   gpuPicture: true,                       // with Quick Sync: the picture is decoded and fitted on the graphics chip too, when the file allows it
   enhanced: false,                        // Twitch Enhanced Broadcasting: several qualities are sent, the ones Twitch asks this PC for (Windows)
   enhancedTracks: 0,                      // the most qualities to send; 0 leaves it to Twitch
@@ -93,7 +94,7 @@ export function cleanSettings(raw, prev = DEFAULTS) {
     fps: int(r.fps, 15, 60, 60),
     videoBitrateK: int(r.videoBitrateK, 500, 8500, 6000),
     audioBitrateK: int(r.audioBitrateK, 64, 320, 160),
-    encoder: pick(r.encoder, ENCODERS, 'libx264'),
+    encoder: pick(r.encoder, ['auto', ...ENCODERS], 'auto'),
     preset: pick(r.preset, ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium'], 'veryfast'),
     vaapiDevice: text(r.vaapiDevice) || DEFAULTS.vaapiDevice,
     gpuPicture: r.gpuPicture !== false && r.gpuPicture !== 'off',

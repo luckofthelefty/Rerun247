@@ -9,13 +9,17 @@ import { restartForecast } from './lib/restart-notes.js';
 import { tagView, tagPlace, tagColors } from './lib/graphics.js';
 import { showKind } from './lib/shows.js';
 import { twitchIngest, planSummary, trackName } from './lib/enhanced.js';
+import { AUTO, SOFTWARE, encoderName } from './lib/encoder-pick.js';
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const MIN = 60000;
 const HOUR = 3600000;
 
 // enhance: asks Twitch what to send for Enhanced Broadcasting (enhance.js); null where there is none.
-export function createEngine({ store, player, library, twitch, graphics = null, enhance = null, log }) {
+// What ffmpeg says when an encoder will not start, as against a file that will not play.
+const ENCODER_REFUSED = /opening encoder|initializing output stream|Device creation failed|No VA display|Error creating a (QSV|MFX) session|Cannot load .*(nvenc|cuda)|amfrt\d*\.dll/i;
+
+export function createEngine({ store, player, library, twitch, graphics = null, enhance = null, encoders = null, log }) {
   const { data } = store;
   const status = {
     state: 'off',          // off | needs-key | live | standby | restarting
@@ -28,6 +32,7 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
     notLiveSince: 0,       // since when it has said "not live" while the service was sending
     streamTitle: '',
     lastRestartAt: 0,
+    encoder: null,         // with the Encoder on Automatic: { auto, name, label }, the one in use
     paused: null,          // { until, by } while a moderator has the video on hold
     enhanced: null,        // Enhanced Broadcasting for the broadcast that is on: its qualities, or why it is not used; null while it is switched off
   };
@@ -49,8 +54,39 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
   let plan = null;
   let planWorked = false;   // something has played in those qualities, so the encoder can make them
   let enhancedOff = '';     // why it is left alone until the broadcast is next restarted on purpose
+  // The Encoder setting's Automatic: which encoder this machine's trials came out at. Asked
+  // again from scratch after a restart on purpose; a pick already made costs nothing.
+  let autoEncoder = '';
+  let freshPick = false;
+  const encoderNow = (s = data.settings) => (s.encoder === AUTO ? autoEncoder || SOFTWARE : s.encoder);
+  async function pickEncoder(s) {
+    if (s.encoder !== AUTO) { status.encoder = null; return; }
+    const fresh = freshPick && !player.pusher;
+    if (fresh) freshPick = false;
+    try {
+      autoEncoder = encoders ? await encoders.pick(s, { fresh }) : SOFTWARE;
+    } catch (e) {
+      autoEncoder = SOFTWARE;
+      log(`encoder: the graphics cards could not be tried (${e.message}); using ${encoderName(SOFTWARE)}`);
+    }
+    status.encoder = { auto: true, name: autoEncoder, label: encoderName(autoEncoder) };
+  }
+  // With Automatic, an encoder that passed its trial and then would not start for a video
+  // or the standby picture: it is left alone and the broadcast starts over with the next in
+  // line. True when there was another to go to.
+  async function nextEncoder(error) {
+    const s = data.settings;
+    if (s.encoder !== AUTO || !encoders || encoderNow(s) === SOFTWARE || toolMissing(error) || !ENCODER_REFUSED.test(error || '')) return false;
+    encoders.setAside(encoderNow(s));
+    expectedDown = true;
+    await player.stopPusher();
+    status.pushStartedAt = 0;
+    status.twitchStartedAt = 0;
+    notBefore = Date.now() + 2000;
+    return true;
+  }
   // The settings a video or the standby picture is made with.
-  const playSettings = () => (plan ? { ...data.settings, tracks: plan.tracks, audioBitrateK: plan.audioBitrateK } : data.settings);
+  const playSettings = () => ({ ...data.settings, encoder: encoderNow(), ...(plan ? { tracks: plan.tracks, audioBitrateK: plan.audioBitrateK } : {}) });
   // Never throws: why there is no plan is kept for the page and the log.
   async function enhancedPlan(s, target) {
     status.enhanced = null;
@@ -133,6 +169,7 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
     downKind = 'restart';
     log(`restarting the broadcast: ${why}`);
     enhancedOff = ''; // a restart on purpose tries Enhanced Broadcasting again
+    freshPick = true; // and with the encoder on Automatic, the graphics cards
     status.state = 'restarting';
     status.note = `Restarting the broadcast: ${why}.`;
     verify = { before: status.twitchStartedAt };
@@ -208,7 +245,11 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
     if (plan && r.reason === 'ended') planWorked = true;
     if (plan && !planWorked && r.reason === 'failed' && !toolMissing(r.error)) return dropEnhanced(`the encoder would not make ${plan.tracks.length} qualities at once`, r.error);
     if (video) standbyPos = standbyResume(video, standbyPos, (r.position || standbyPos) - standbyPos, seconds);
-    if (r.reason === 'failed') { log(`standby failed: ${r.error}`); await sleep(5000); }
+    if (r.reason === 'failed') {
+      log(`standby failed: ${r.error}`);
+      if (await nextEncoder(r.error)) return;
+      await sleep(5000);
+    }
   }
 
   async function playVideo(video, from, startSec) {
@@ -290,7 +331,13 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
         const noTool = toolMissing(result.error);
         const nearEnd = video.duration && result.position > video.duration - 30;
         if (nearEnd && !noTool) { done(); break; }
-        if (noTool || (played < 1 && /opening encoder|initializing output stream|Device creation failed|No VA display|Error creating a (QSV|MFX) session|Cannot load .*(nvenc|cuda)/i.test(result.error || ''))) {
+        if (!noTool && played < 1 && await nextEncoder(result.error)) {
+          data.resume = { videoId: video.id, position: startSec, from };
+          status.current = null;
+          store.save();
+          return result;
+        }
+        if (noTool || (played < 1 && ENCODER_REFUSED.test(result.error || ''))) {
           data.resume = null;
           status.state = 'standby';
           status.note = noTool ? 'ffmpeg could not be started, so nothing can play. Starting Rerun 24/7 again may put it back.' : 'The encoder would not start. Try another Encoder in Settings.';
@@ -325,6 +372,8 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
   async function step() {
     if (cycling) return pause(500);
     const s = data.settings;
+    await pickEncoder(s);
+    if (data.settings !== s || closing) return undefined; // the settings were saved meanwhile
     const target = streamTarget(s.ingest, s.streamKey);
     if (!s.streaming || !target) {
       expectedDown = true;
@@ -341,7 +390,7 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
     }
     if (!player.pusher) {
       if (Date.now() < notBefore) return pause(Math.min(1000, notBefore - Date.now()));
-      plan = await enhancedPlan(s, target);
+      plan = await enhancedPlan({ ...s, encoder: encoderNow(s) }, target);
       if (data.settings !== s || player.pusher || closing) return undefined; // the settings were saved while Twitch was asked
       const sending = player.startPusher(plan ? plan.target : target, plan ? { tracks: plan.tracks.length, hide: [plan.key] } : {});
       planWorked = false;

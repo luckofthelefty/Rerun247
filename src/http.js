@@ -70,6 +70,7 @@ export function createHttp({ store, engine, library, twitch, player, chat, publi
         lastRestartAt: st.lastRestartAt,
         twitch: st.twitch,
         enhanced: st.enhanced,
+        encoder: st.encoder || null,
       },
       upcoming: engine.upcoming(6).map((p) => ({ ...brief(data.videos[p.videoId]), from: p.from, startsAt: p.startsAt, ...dl(p.videoId) })),
       queue: data.plan.queue.map((id) => brief(data.videos[id])).filter(Boolean),

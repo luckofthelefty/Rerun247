@@ -12,6 +12,7 @@
     "sim:chat": "node --experimental-websocket scripts/chat-sim.mjs",
     "sim:alerts": "node scripts/alerts-sim.mjs",
     "sim:enhanced": "node scripts/enhanced-sim.mjs",
+    "sim:encoder": "node scripts/encoder-sim.mjs",
     "pack:kit": "node scripts/pack-kit.mjs"
   },
   "engines": {
