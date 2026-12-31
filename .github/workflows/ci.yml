@@ -29,6 +29,8 @@ jobs:
         run: npm run sim:alerts
       - name: Enhanced Broadcasting in the engine, against stand-ins
         run: npm run sim:enhanced
+      - name: The automatic encoder choice in the engine, against stand-ins
+        run: npm run sim:encoder
       - name: Windows app rules
         working-directory: desktop
         run: node --test "lib/*.test.js"

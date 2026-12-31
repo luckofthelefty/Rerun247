@@ -213,6 +213,15 @@ function device(s) {
   return s.encoder === 'h264_vaapi' ? ['-vaapi_device', s.vaapiDevice || '/dev/dri/renderD128'] : [];
 }
 
+// Half a second of a moving test picture through the encoder into nothing, with the settings
+// a video gets: whether this machine can encode that way at all (the Encoder setting's
+// Automatic, see lib/encoder-pick.js). Not read at the speed it plays, so it is over at once.
+export function trialArgs(s) {
+  return ['-hide_banner', '-nostdin', '-loglevel', 'error', ...device(s),
+    '-f', 'lavfi', '-i', `testsrc2=s=${s.width}x${s.height}:r=${s.fps}`, '-frames:v', String(Math.max(10, Math.round(s.fps / 2))),
+    '-vf', encoderFormat(s), ...videoEncoder(s), '-an', '-f', 'null', '-'];
+}
+
 // One video, from startSec on. A file with no sound gets silence, so every video has both.
 // overlay: { file, x, y, width } lays the corner tag over the picture.
 // fade: { sec, end } fades it in from black and, when its end is known, out to black.

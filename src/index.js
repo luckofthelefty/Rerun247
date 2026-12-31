@@ -8,6 +8,7 @@ import { createLibrary } from './library.js';
 import { createTwitch } from './twitch.js';
 import { createEngine } from './engine.js';
 import { createEnhance } from './enhance.js';
+import { createEncoderPick } from './encoder-pick.js';
 import { createGraphics } from './graphics.js';
 import { createChat } from './chat.js';
 import { createPublisher } from './publish.js';
@@ -58,7 +59,8 @@ const twitch = createTwitch({ dir: dataDir, getSettings: () => store.data.settin
 const graphics = createGraphics({ ffmpeg, dir: join(dataDir, 'gfx'), fontsDir: join(here, '..', 'assets', 'fonts'), log });
 await graphics.start();
 const enhance = createEnhance({ log });
-const engine = createEngine({ store, player, library, twitch, graphics, enhance, log });
+const encoders = createEncoderPick({ ffmpeg, log });
+const engine = createEngine({ store, player, library, twitch, graphics, enhance, encoders, log });
 const chat = createChat({ store, engine, twitch, log });
 const publisher = createPublisher({ store, engine, twitch, log });
 const machine = createMachine({ player, dataDir });
