@@ -419,6 +419,15 @@ export function createLibrary({ store, ytdlp, player, log }) {
     store.save();
   }
 
+  // A newer yt-dlp is in use: every video the old one could not fetch is tried again now,
+  // not when its wait (up to a day) is over. Files that would not play are left waiting.
+  function retryFailed() {
+    const waiting = Object.values(data.videos).filter((v) => !v.local && !v.file && v.failedUntil > Date.now());
+    for (const v of waiting) { v.failedUntil = 0; v.failCount = 0; v.error = ''; }
+    if (waiting.length) { log(`yt-dlp is newer: ${waiting.length} video${waiting.length === 1 ? '' : 's'} it could not fetch will be tried again`); store.save(); }
+    return waiting.length;
+  }
+
   function cacheBytes() {
     return Object.values(data.videos).reduce((n, v) => n + (!v.local && v.file ? v.fileSize || 0 : 0), 0);
   }
@@ -479,5 +488,5 @@ export function createLibrary({ store, ytdlp, player, log }) {
   for (const s of data.sources) s.refreshing = false;
   scanCopies().catch((e) => log(`recordings: ${e.message}`));
 
-  return { addSource, removeSource, refresh, refreshAll, addUrl, isReady, playing, fail, work, downloads, cacheBytes, addCopies, updateCopies, removeCopies, scanCopies, copies, playlists: (url) => ytdlp.playlists(url), source };
+  return { addSource, removeSource, refresh, refreshAll, addUrl, isReady, playing, fail, retryFailed, work, downloads, cacheBytes, addCopies, updateCopies, removeCopies, scanCopies, copies, playlists: (url) => ytdlp.playlists(url), source };
 }
