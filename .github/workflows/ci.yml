@@ -15,6 +15,10 @@ jobs:
           node-version: 24
       # install, not ci: the lockfile is written on Windows
       - run: npm install
+      # The ffmpeg that npm fetches for Linux crashes when it reads a stream from a pipe,
+      # which is how the two halves of the pipeline are joined. The system's does not.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Unit tests
         run: npm test
       - name: Smoke test (test clips through the real pipeline into a file)

@@ -13,7 +13,7 @@ import { findFfmpeg } from '../src/tools.js';
 import { readFragmented } from '../src/fragmented.js';
 
 const ffmpeg = await findFfmpeg();
-const dir = resolve(process.argv[2] || join(tmpdir(), 'always-on-smoke'));
+const dir = resolve(process.argv[2] || join(tmpdir(), 'rerun247-smoke'));
 mkdirSync(dir, { recursive: true });
 const run = (args) => spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { encoding: 'utf8' });
 
@@ -82,8 +82,8 @@ const report = {
   dtsStepsBackwards: backwards,
   worstDtsGapMs: worstGap,
   decodeErrors: decode.stderr.trim().split('\n').filter((l) => l.trim() && !/non monotonically increasing dts to muxer/.test(l)).slice(0, 5),
-  bytes: statSync(out).size,
-  notes: notes.slice(0, 10),
+  bytes: existsSync(out) ? statSync(out).size : 0, // none when the sending half never started
+  notes: notes.slice(0, 30),
 };
 console.log(JSON.stringify(report, null, 2));
 const ok = report.reasons.join() === 'ended,ended,ended,skip,ended,ended'
