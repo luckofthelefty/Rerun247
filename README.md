@@ -113,7 +113,9 @@ Twitch gives partners a quality menu on every stream. Other channels get one onl
 Twitch has room. With Enhanced Broadcasting your PC encodes every quality itself and
 viewers always get the menu.
 
-Windows app only, off by default. To turn it on:
+It's in the Windows app and off by default. The Docker version has it when you build the
+image with ffmpeg 8 (`docker compose build --build-arg FFMPEG_PACKAGE=jellyfin-ffmpeg8`).
+To turn it on:
 
 1. Switch to **Advanced** (top right) and open **Settings**.
 2. Under **Stream**, set **Enhanced Broadcasting** to On and press **Save settings**. The
@@ -125,14 +127,16 @@ Windows app only, off by default. To turn it on:
   your PC. **Most qualities to send** and **Most bitrate in all** limit it for a slower
   upload or an older graphics card. Five qualities of a 1080p60 stream need about 10,000
   kbps of upload.
-- **It needs a graphics card that can encode.** An NVIDIA, AMD or Intel one from the last
-  several years. Watch Speed on the On air tab the first time. It should stay at 1.00x.
+- **It needs a graphics card that can encode.** An NVIDIA or AMD one from the last several
+  years. Twitch decides which cards it accepts. Watch Speed on the On air tab the first time. It should stay at 1.00x.
 - **If Twitch or the graphics card turns it down**, the stream goes out in one quality
   and the On air tab says why.
 - **The app sends Twitch** your processor, memory, Windows version, graphics card and
   driver version, the picture size and the stream key. OBS sends the same. The app sends
   nothing while the setting is off.
-- I've only tried it on an NVIDIA card. If you have an AMD or Intel one, please
+- I've only run it on an NVIDIA card in the Windows app. Twitch turned down the built-in
+  graphics of an Intel N100, so the Docker version hasn't sent several qualities yet. If
+  you have another card or use Docker, please
   [open an issue](https://github.com/luckofthelefty/Rerun247/issues) and say how it went.
 
 ## Notes
