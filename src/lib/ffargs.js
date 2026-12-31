@@ -26,6 +26,52 @@ function videoEncoder(s) {
   }
 }
 
+// Enhanced Broadcasting: one quality of several, with the settings Twitch asked for (a track
+// from lib/enhanced.js, whose values were all checked there). Every option names its own
+// video stream, since each quality has its own size, rate and bitrate. The keyframes are
+// forced onto the same moments in every quality (a fixed distance, none added at a scene
+// change), which is what lets a viewer's player change quality without a stutter.
+function trackEncoder(t, i) {
+  const v = (name) => `-${name}:v:${i}`;
+  const gop = String(Math.round(t.fps * t.keyintSec));
+  const rate = [v('b'), `${t.bitrateK}k`, v('maxrate'), `${t.bitrateK}k`, v('bufsize'), `${t.bitrateK * 2}k`, v('g'), gop, v('bf'), String(t.bf)];
+  switch (t.encoder) {
+    case 'h264_nvenc':
+      return [v('c'), 'h264_nvenc', v('preset'), t.preset || 'p5', v('tune'), t.tune || 'hq', v('profile'), t.profile, v('rc'), 'cbr', ...rate,
+        v('forced-idr'), '1', v('strict_gop'), '1', v('no-scenecut'), '1',
+        ...(t.multipass ? [v('multipass'), t.multipass] : []),
+        ...(t.lookahead ? [v('rc-lookahead'), '4'] : []),
+        ...(t.aq ? [v('spatial-aq'), '1'] : [])];
+    case 'h264_qsv':
+      return [v('c'), 'h264_qsv', v('preset'), t.preset || 'medium', v('profile'), t.profile, ...rate, v('forced_idr'), '1'];
+    case 'h264_amf':
+      return [v('c'), 'h264_amf', v('usage'), 'transcoding', v('quality'), t.preset || 'balanced', v('rc'), 'cbr', v('profile'), t.profile, ...rate];
+    default:
+      return [v('c'), 'libx264', v('preset'), t.preset || 'veryfast', v('profile'), t.profile, ...rate, v('keyint_min'), gop, v('sc_threshold'), '0'];
+  }
+}
+
+// The picture at the stream's size, split into the qualities: each brought to its own rate
+// and size, the full one untouched. The corner tag and the fade are put on once, before the
+// split, so every quality carries them.
+function tracksGraph(s, overlay, input, fade) {
+  const soft = { ...s, encoder: 'libx264' }; // the picture is made on the processor, whatever encodes it
+  const first = overlay
+    ? overlayGraph(soft, overlay, input, fade).replace(/\[out\]$/, '[pic]')
+    : `[0:v:0]${fitFilter(s)}${fadeFilters(fade).video},format=yuv420p[pic]`;
+  const n = s.tracks.length;
+  const parts = [first, `[pic]split=${n}${s.tracks.map((_, i) => `[p${i}]`).join('')}`];
+  s.tracks.forEach((t, i) => {
+    const steps = [];
+    if (Math.abs(t.fps - s.fps) > 0.01) steps.push(`fps=${t.fpsText}`);
+    if (t.width !== s.width || t.height !== s.height) steps.push(`scale=${t.width}:${t.height}:flags=bicubic`, 'setsar=1');
+    if (t.encoder === 'h264_qsv') steps.push('format=nv12');
+    parts.push(`[p${i}]${steps.join(',') || 'null'}[v${i}]`);
+  });
+  return parts.join(';');
+}
+export const hasTracks = (s) => !!(s && Array.isArray(s.tracks) && s.tracks.length > 1);
+
 // The picture brought to the stream's size and rate, then handed to the encoder in the form it takes.
 function fitFilter(s) {
   const { width: w, height: h, fps } = s;
@@ -130,7 +176,7 @@ const GPU_FORMS = {
   av1: ['yuv420p', 'yuv420p10le'],
 };
 export function gpuFits(s, info) {
-  if (!s || s.encoder !== 'h264_qsv' || s.gpuPicture === false) return false;
+  if (!s || s.encoder !== 'h264_qsv' || s.gpuPicture === false || hasTracks(s)) return false;
   if (!info || !info.width || !info.height) return false;
   if (!(GPU_FORMS[info.codec] || []).includes(info.pix)) return false;
   if (info.rotated || info.stretched) return false;
@@ -138,16 +184,21 @@ export function gpuFits(s, info) {
   return Math.abs(info.width * s.height - info.height * s.width) <= 0.01 * info.height * s.width;
 }
 
+// s.tracks, when there are several, are the qualities of Enhanced Broadcasting: the feeder
+// then writes that many video streams, the full picture first, and the one sound.
 function outputArgs(s, audioInput, overlay = null, fade = null, gpu = false) {
   const f = fadeFilters(fade);
-  const picture = gpu
+  const many = hasTracks(s);
+  const picture = many
+    ? ['-filter_complex', tracksGraph(s, overlay, audioInput + 1, fade), ...s.tracks.flatMap((_, i) => ['-map', `[v${i}]`])]
+    : gpu
     ? ['-filter_complex', gpuGraph(s, overlay, audioInput + 1, fade), '-map', '[out]']
     : overlay
     ? ['-filter_complex', overlayGraph(s, overlay, audioInput + 1, fade), '-map', '[out]']
     : ['-map', '0:v:0', '-vf', `${fitFilter(s)}${f.video},${encoderFormat(s)}`];
   return [
     ...picture, '-map', `${audioInput}:a:0`, '-sn', '-dn', '-map_metadata', '-1', '-map_chapters', '-1',
-    ...videoEncoder(s),
+    ...(many ? s.tracks.flatMap(trackEncoder) : videoEncoder(s)),
     '-c:a', 'aac', '-b:a', `${s.audioBitrateK}k`, '-ar', '48000', '-ac', '2', '-af', `aresample=async=1000${f.audio}`,
     '-max_muxing_queue_size', '1024',
     // Each video starts its own run of packets; the mark tells the pusher that is meant.
@@ -211,11 +262,16 @@ export function standbyArgs(s, { seconds = 15, image = '', video = null, startSe
 
 // Where the stream goes. Anything that is not an rtmp address is taken as a file to write,
 // which is how the pipeline is tried without going live.
-export function pusherArgs(target) {
+// tracks: how many video streams the feeders write (several with Enhanced Broadcasting). All
+// of them go out in the one stream. The Windows app's own ffmpeg (9.1) writes that the way
+// Twitch reads it; an old one (6.1) refuses a second video stream.
+export function pusherArgs(target, { tracks = 1 } = {}) {
+  const video = [];
+  for (let i = 0; i < Math.max(1, tracks); i += 1) video.push('-map', `0:v:${i}`);
   return [
     '-hide_banner', '-nostdin', '-loglevel', 'warning', '-nostats',
     '-f', 'mpegts', '-i', 'pipe:0',
-    '-map', '0:v:0', '-map', '0:a:0', '-c', 'copy',
+    ...video, '-map', '0:a:0', '-c', 'copy',
     ...(isPreview(target)
       ? ['-f', 'null', '-']
       : ['-f', 'flv', '-flvflags', 'no_duration_filesize', ...(isRtmp(target) ? [] : ['-y']), target]),

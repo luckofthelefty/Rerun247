@@ -8,12 +8,14 @@ import { needsRestart } from './lib/settings.js';
 import { restartForecast } from './lib/restart-notes.js';
 import { tagView, tagPlace, tagColors } from './lib/graphics.js';
 import { showKind } from './lib/shows.js';
+import { twitchIngest, planSummary, trackName } from './lib/enhanced.js';
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const MIN = 60000;
 const HOUR = 3600000;
 
-export function createEngine({ store, player, library, twitch, graphics = null, log }) {
+// enhance: asks Twitch what to send for Enhanced Broadcasting (enhance.js); null where there is none.
+export function createEngine({ store, player, library, twitch, graphics = null, enhance = null, log }) {
   const { data } = store;
   const status = {
     state: 'off',          // off | needs-key | live | standby | restarting
@@ -27,6 +29,7 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
     streamTitle: '',
     lastRestartAt: 0,
     paused: null,          // { until, by } while a moderator has the video on hold
+    enhanced: null,        // Enhanced Broadcasting for the broadcast that is on: its qualities, or why it is not used; null while it is switched off
   };
   let closing = false;
   let notBefore = 0;       // the pusher is not started again before this
@@ -39,6 +42,47 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
   let cycling = false;     // the broadcast is being ended on purpose
   let expectedDown = false; // the pusher going away is our doing, not a dropped connection
   let downKind = '';        // while restarting: 'restart' when it is on purpose, 'drop' when the connection went
+
+  // Enhanced Broadcasting. The plan is what Twitch asked this PC to send for the broadcast
+  // that is on: several qualities, and where to. Anything that goes wrong with it ends in the
+  // one quality the stream had without it, never in no stream.
+  let plan = null;
+  let planWorked = false;   // something has played in those qualities, so the encoder can make them
+  let enhancedOff = '';     // why it is left alone until the broadcast is next restarted on purpose
+  // The settings a video or the standby picture is made with.
+  const playSettings = () => (plan ? { ...data.settings, tracks: plan.tracks, audioBitrateK: plan.audioBitrateK } : data.settings);
+  // Never throws: why there is no plan is kept for the page and the log.
+  async function enhancedPlan(s, target) {
+    status.enhanced = null;
+    if (!s.enhanced) return null;
+    const no = (why) => {
+      status.enhanced = { on: false, why };
+      log(`Enhanced Broadcasting is not used for this broadcast: ${why}`);
+      return null;
+    };
+    if (!enhance || !enhance.available) return no('it is only in the Windows app');
+    if (!twitchIngest(target)) return no('the stream is not going to Twitch');
+    if (enhancedOff) return no(enhancedOff);
+    try {
+      const p = await enhance.plan(s);
+      if (p.tracks.length < 2) return no('Twitch asked this PC for one quality only');
+      status.enhanced = planSummary(p);
+      log(`Enhanced Broadcasting: Twitch asked for ${p.tracks.map(trackName).join(', ')}${p.note ? ` and said: ${p.note}` : ''}`);
+      return p;
+    } catch (e) {
+      return no(e.message || 'Twitch could not be asked');
+    }
+  }
+  // The qualities could not be made or sent: the broadcast is started over with one.
+  async function dropEnhanced(why, detail = '') {
+    enhancedOff = why;
+    log(`Enhanced Broadcasting: ${why}${detail ? ` (${detail})` : ''}. Carrying on with one quality`);
+    expectedDown = true;
+    await player.stopPusher();
+    status.pushStartedAt = 0;
+    status.twitchStartedAt = 0;
+    notBefore = Date.now() + 2000;
+  }
 
   const ctx = (nowMs = Date.now()) => ({
     videos: data.videos, sources: data.sources, nowMs,
@@ -88,6 +132,7 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
     expectedDown = true;
     downKind = 'restart';
     log(`restarting the broadcast: ${why}`);
+    enhancedOff = ''; // a restart on purpose tries Enhanced Broadcasting again
     status.state = 'restarting';
     status.note = `Restarting the broadcast: ${why}.`;
     verify = { before: status.twitchStartedAt };
@@ -158,8 +203,10 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
     const over = () => (hold ? !status.paused || Date.now() >= status.paused.until : somethingReady());
     const watch = setInterval(() => { try { if (over()) player.stop('ready'); } catch { /* looked at again in two seconds */ } }, 2000);
     const seconds = video ? 120 : 15;
-    const r = await player.playStandby(data.settings, { seconds, image, video, startSec: standbyPos });
+    const r = await player.playStandby(playSettings(), { seconds, image, video, startSec: standbyPos });
     clearInterval(watch);
+    if (plan && r.reason === 'ended') planWorked = true;
+    if (plan && !planWorked && r.reason === 'failed' && !toolMissing(r.error)) return dropEnhanced(`the encoder would not make ${plan.tracks.length} qualities at once`, r.error);
     if (video) standbyPos = standbyResume(video, standbyPos, (r.position || standbyPos) - standbyPos, seconds);
     if (r.reason === 'failed') { log(`standby failed: ${r.error}`); await sleep(5000); }
   }
@@ -181,7 +228,7 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
     const overlay = tagOverlay();
     status.current.own = !!what.own;   // the picture is her own recording, whose times may differ from the upload's
     status.current.tag = !!overlay;    // this video carries the corner tag
-    const result = await player.playFile(data.settings, what.file, {
+    const result = await player.playFile(playSettings(), what.file, {
       startSec,
       hasAudio: what.hasAudio,
       pieces: what.pieces,
@@ -196,6 +243,7 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
       },
     });
     const played = result.position - startSec;
+    if (plan && played >= 5) planWorked = true;
     // What a command asked for when it stopped the video: a place to go to, or the video before.
     const seekTo = pendingSeek;
     const prevId = pendingPrev;
@@ -226,6 +274,15 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
         }
         break;
       case 'failed': {
+        // With several qualities to make and nothing made yet, it is taken as the encoder
+        // refusing that many at once, not as the video's fault: the video starts again in one.
+        if (plan && !planWorked && played < 1 && !toolMissing(result.error)) {
+          await dropEnhanced(`the encoder would not make ${plan.tracks.length} qualities at once`, result.error);
+          data.resume = { videoId: video.id, position: startSec, from };
+          status.current = null;
+          store.save();
+          return result;
+        }
         log(`"${video.title}" stopped: ${result.error || 'ffmpeg gave up'}`);
         // ffmpeg or an encoder that will not start is not the video's fault: nothing is set
         // aside or counted as played, or one bad setting would mark the whole library as
@@ -278,11 +335,27 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
       status.twitchStartedAt = 0;
       status.current = null;
       status.paused = null;
+      status.enhanced = null;
+      plan = null;
       return pause(3000);
     }
     if (!player.pusher) {
       if (Date.now() < notBefore) return pause(Math.min(1000, notBefore - Date.now()));
-      player.startPusher(target);
+      plan = await enhancedPlan(s, target);
+      if (data.settings !== s || player.pusher || closing) return undefined; // the settings were saved while Twitch was asked
+      const sending = player.startPusher(plan ? plan.target : target, plan ? { tracks: plan.tracks.length, hide: [plan.key] } : {});
+      planWorked = false;
+      if (plan) {
+        // Sent in several qualities and gone within moments, with nobody here having stopped
+        // it: Twitch or this ffmpeg would not have it that way.
+        const mine = plan;
+        sending.exited.then(() => {
+          if (plan === mine && !expectedDown && !closing && Date.now() - sending.startedAt < 20000) {
+            enhancedOff = 'the stream was not taken in several qualities';
+            log(`Enhanced Broadcasting: ${enhancedOff}. Carrying on with one quality`);
+          }
+        });
+      }
       expectedDown = false;
       pushSettings = { ...s };
       status.pushStartedAt = Date.now();
@@ -568,6 +641,8 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
       store.save();
     },
     restart: () => cycle('asked for by hand'),
+    // Whether Enhanced Broadcasting can be used on this machine at all.
+    canEnhance: !!(enhance && enhance.available),
     // For the chat bot's lines around a restart (lib/restart-notes.js): whether a video is
     // going out and for how long, and how far off the next restart on purpose looks.
     air: () => {
