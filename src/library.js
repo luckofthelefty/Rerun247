@@ -25,7 +25,7 @@ const safeName = (id) => id.replace(/[^A-Za-z0-9_-]/g, '_');
 
 export function createLibrary({ store, ytdlp, player, log }) {
   const { data } = store;
-  const downloads = new Map(); // video id -> { percent }
+  const downloads = new Map(); // video id -> { percent, speed (bytes a second), eta (seconds) }
   let busy = false;
 
   const source = (id) => data.sources.find((s) => s.id === id);
@@ -383,8 +383,8 @@ export function createLibrary({ store, ytdlp, player, log }) {
     log(`downloading: ${v.title}`);
     try {
       let said = 0;
-      const got = await ytdlp.download(v.url, store.cacheDir, safeName(v.id), height, (percent) => {
-        downloads.set(v.id, { percent });
+      const got = await ytdlp.download(v.url, store.cacheDir, safeName(v.id), height, (percent, rate = {}) => {
+        downloads.set(v.id, { percent, speed: rate.speed || null, eta: rate.eta || null });
         const quarter = Math.floor(percent / 25) * 25;
         if (quarter > said && quarter < 100) { said = quarter; log(`downloading: ${v.title}, ${quarter}%`); }
       });

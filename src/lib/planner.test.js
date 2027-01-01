@@ -121,13 +121,54 @@ test('a repeating entry comes round each day or each week', () => {
 });
 
 test('a scheduled playlist plays its videos in order', () => {
-  const plan = { ...emptyPlan(), queue: ['a'], schedule: [cleanEntry({ source: 's2', at: '2026-12-29T11:59' }, () => 'e4')] };
+  const plan = { ...emptyPlan(), schedule: [cleanEntry({ source: 's2', at: '2026-12-29T11:59' }, () => 'e4')] };
   const pick = peekNext(plan, ctx(now));
   assert.deepEqual([pick.videoId, pick.rest], ['p1', ['p2']]);
   commit(plan, pick);
-  assert.deepEqual([plan.rest, plan.queue], [['p2'], ['a']]);
-  // The rest of the showing plays before the queue.
+  assert.deepEqual(plan.rest, ['p2']);
   assert.deepEqual([peekNext(plan, ctx(now)).videoId, peekNext(plan, ctx(now)).from], ['p2', 'schedule']);
+});
+
+test('the queue goes ahead of a showing that is due and of the episodes still to come, and they play after it', () => {
+  const plan = { ...emptyPlan(), queue: ['a'], schedule: [cleanEntry({ source: 's2', at: '2026-12-29T11:59' }, () => 'e4')] };
+  let pick = peekNext(plan, ctx(now));
+  assert.deepEqual([pick.from, pick.videoId, pick.ahead], ['queue', 'a', true]);
+  commit(plan, pick);
+  pick = peekNext(plan, ctx(now));
+  assert.deepEqual([pick.from, pick.videoId, pick.rest], ['schedule', 'p1', ['p2']]);
+  commit(plan, pick);
+  // Queued while the showing is on: after the episode that is playing, before the next.
+  plan.queue = ['b'];
+  pick = peekNext(plan, ctx(now));
+  assert.deepEqual([pick.from, pick.videoId, pick.ahead], ['queue', 'b', true]);
+  commit(plan, pick);
+  assert.deepEqual(plan.rest, ['p2']);
+  assert.deepEqual([peekNext(plan, ctx(now)).videoId, peekNext(plan, ctx(now)).from], ['p2', 'schedule']);
+  // With no showing waiting the pick is an ordinary one.
+  const idle = { ...emptyPlan(), queue: ['a'] };
+  assert.equal(peekNext(idle, ctx(now)).ahead, undefined);
+});
+
+test('a playlist that numbers its videos anywhere in the title plays by those numbers', () => {
+  const list = [{ id: 'sh', rotation: false }];
+  const ep = (id, title, at) => ({ id, title, duration: 7200, sources: ['sh'], position: { sh: at } });
+  const finaleFirst = {
+    d: ep('d', 'THE EPIC FINALE - VOD - Silent Hill f - Part 4', 0),
+    c: ep('c', 'I can fix him - VOD - Silent Hill f - Part 3', 1),
+    b: ep('b', 'i get it now...this rocks - VOD - Silent Hill f - Part 2', 2),
+    a: ep('a', 'One of the best scary games? - VOD - Silent Hill f - Part 1', 3),
+  };
+  assert.deepEqual(sourceOrder('sh', finaleFirst, list), ['a', 'b', 'c', 'd']);
+  // The first part is often the one with no number.
+  const noOne = { ...finaleFirst, a: ep('a', 'One of the best scary games? - VOD - Silent Hill f', 3) };
+  assert.deepEqual(sourceOrder('sh', noOne, list), ['a', 'b', 'c', 'd']);
+  // The same number twice, or several videos with none, is not such a playlist: it stays as listed.
+  const twice = { ...finaleFirst, c: ep('c', 'Another game - Part 4', 1) };
+  assert.deepEqual(sourceOrder('sh', twice, list), ['d', 'c', 'b', 'a']);
+  const loose = { ...finaleFirst, a: ep('a', 'A first look', 3), b: ep('b', 'A second look', 2) };
+  assert.deepEqual(sourceOrder('sh', loose, list), ['d', 'c', 'b', 'a']);
+  // An order set by hand still comes first.
+  assert.deepEqual(sourceOrder('sh', finaleFirst, [{ id: 'sh', rotation: false, order: ['c', 'a'] }]), ['c', 'a', 'b', 'd']);
 });
 
 test('what is coming up shows a scheduled video where it will fall', () => {

@@ -1,6 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { feederArgs, fadeFilters, standbyArgs, standbyResume, isVideoFile, pusherArgs, streamTarget, isPreview, toolMissing, parseProbe, parseProgress, withoutKey, gpuFits, veilAlpha } from './ffargs.js';
+import { feederArgs, fadeFilters, standbyArgs, standbyResume, isVideoFile, pusherArgs, streamTarget, isPreview, toolMissing, parseProbe, parseProgress, withoutKey, gpuFits, veilAlpha, errorText } from './ffargs.js';
+
+test('what ffmpeg said keeps the lines that name the cause, not the ones every failure ends with', () => {
+  // ffmpeg 9.1 with an NVIDIA encoder that will not open, as it was printed.
+  const said = [
+    '[h264_nvenc @ 0000019659e85500] No capable devices found',
+    '[vost#0:0/h264_nvenc @ 0000019659e85280] [enc:h264_nvenc @ 0000019659dde8c0] Error while opening encoder - maybe incorrect parameters such as bit_rate, rate, width or height.',
+    '[vf#0:0 @ 0000019659ea34c0] Error sending frames to consumers: Generic error in an external library',
+    '[vf#0:0 @ 0000019659ea34c0] Task finished with error: Generic error in an external library',
+    '[vf#0:0 @ 0000019659ea34c0] Terminating thread with error: Generic error in an external library',
+    '[vost#0:0/h264_nvenc @ 0000019659e85280] [enc:h264_nvenc @ 0000019659dde8c0] Could not open encoder before EOF',
+    '[vost#0:0/h264_nvenc @ 0000019659e85280] Task finished with error: Invalid argument',
+    '[vost#0:0/h264_nvenc @ 0000019659e85280] Terminating thread with error: Invalid argument',
+    '[out#0/mpegts @ 0000019659df6b00] Nothing was written into output file, because at least one of its streams received no packets.',
+  ];
+  assert.equal(errorText(said), '[h264_nvenc] No capable devices found | [vost#0:0/h264_nvenc] [enc:h264_nvenc] Error while opening encoder - maybe incorrect parameters such as bit_rate, rate, width or height.');
+  // Only the last few of a long run, and the closing lines when there is nothing else.
+  assert.equal(errorText(['a', 'b', 'c', 'd']), 'b | c | d');
+  assert.equal(errorText(said.slice(6)), '[vost#0:0/h264_nvenc] Task finished with error: Invalid argument | [vost#0:0/h264_nvenc] Terminating thread with error: Invalid argument | [out#0/mpegts] Nothing was written into output file, because at least one of its streams received no packets.');
+  assert.equal(errorText([]), '');
+});
 
 const s = { width: 1920, height: 1080, fps: 60, videoBitrateK: 6000, audioBitrateK: 160, encoder: 'libx264', preset: 'veryfast' };
 

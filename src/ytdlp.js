@@ -5,6 +5,7 @@ import { readdirSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { readListing, readPlaylists, readInfo, channelBase } from './lib/listing.js';
 import { readUpdate, staleCopy, updateLine } from './lib/ytdlp-update.js';
+import { readProgress } from './lib/download-text.js';
 
 const words = (text) => String(text || '').split(/\s+/).filter(Boolean);
 
@@ -106,17 +107,18 @@ export function createYtdlp({ bin: firstBin, ffmpeg, getSettings, log }) {
       ...common(), '-f', format, '--merge-output-format', 'mp4', '--no-playlist', '--no-mtime',
       '-N', '4', '--retries', '5', '--fragment-retries', '10',
       '--no-simulate', '--dump-json', '--progress', '--newline',
-      '--progress-template', 'download:PCT %(progress._percent_str)s',
+      '--progress-template', 'download:PCT %(progress._percent_str)s SPD %(progress.speed)s ETA %(progress.eta)s',
       '-o', join(dir, `${name}.%(ext)s`), url,
     ], {
       timeoutMs: 0,
       onLine: (line) => {
-        const m = line.match(/PCT\s+([\d.]+)%/);
+        const m = readProgress(line);
         if (m) {
-          const pct = Number(m[1]);
+          const pct = m.percent;
           if (pct < last - 50) part += 1;
           last = pct;
-          onPercent(part === 0 ? pct * 0.97 : Math.min(100, 97 + pct * 0.03));
+          // The time left is the picture's own; the sound after it takes moments.
+          onPercent(part === 0 ? pct * 0.97 : Math.min(100, 97 + pct * 0.03), { speed: m.speed, eta: part === 0 ? m.eta : null });
         }
         else if (/ERROR/.test(line)) { lastError = line.replace(/^ERROR:\s*/, '').slice(0, 300); log(`yt-dlp: ${lastError}`); }
       },

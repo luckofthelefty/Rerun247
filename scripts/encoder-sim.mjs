@@ -12,6 +12,7 @@ import { createEngine } from '../src/engine.js';
 import { createEncoderPick } from '../src/encoder-pick.js';
 import { cleanSettings } from '../src/lib/settings.js';
 import { readConfig } from '../src/lib/enhanced.js';
+import { errorText } from '../src/lib/ffargs.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'encoder-sim-'));
 let failed = 0;
@@ -55,7 +56,8 @@ p.stop = (reason) => { if (p.cut) p.cut({ reason }); };
 p.probe = async () => ({});
 
 const failedVideos = [];
-const library = { isReady: () => true, playing: () => ({ file: 'one.mp4', hasAudio: true, own: false }), downloads: new Map(), fail: (v, why) => failedVideos.push(why), work: async () => {} };
+let ready = true; // whether the one video is on disk; while it is not, the standby picture plays
+const library = { isReady: () => ready, playing: () => ({ file: 'one.mp4', hasAudio: true, own: false }), downloads: new Map(), fail: (v, why) => failedVideos.push(why), work: async () => {} };
 const twitch = { canTitle: false, connected: false, setChannel: async () => {}, stream: async () => null };
 
 // The stand-in ffmpeg for the trials: which encoders work is the test's to say.
@@ -109,6 +111,26 @@ const before = trials.length;
 engine.restart();
 check('after a restart by hand the graphics cards are tried afresh', await until(() => trials.length > before && engine.status.encoder.name === 'h264_nvenc', 25000), [trials, engine.status.encoder]);
 
+// ---- the standby picture, with what ffmpeg 9.1 prints for an NVIDIA encoder that will not open ----
+const SAID = errorText([
+  '[h264_nvenc @ 0000019659e85500] No capable devices found',
+  '[vost#0:0/h264_nvenc @ 0000019659e85280] [enc:h264_nvenc @ 0000019659dde8c0] Error while opening encoder - maybe incorrect parameters such as bit_rate, rate, width or height.',
+  '[vf#0:0 @ 0000019659ea34c0] Error sending frames to consumers: Generic error in an external library',
+  '[vf#0:0 @ 0000019659ea34c0] Task finished with error: Generic error in an external library',
+  '[vf#0:0 @ 0000019659ea34c0] Terminating thread with error: Generic error in an external library',
+  '[vost#0:0/h264_nvenc @ 0000019659e85280] [enc:h264_nvenc @ 0000019659dde8c0] Could not open encoder before EOF',
+  '[vost#0:0/h264_nvenc @ 0000019659e85280] Task finished with error: Invalid argument',
+  '[vost#0:0/h264_nvenc @ 0000019659e85280] Terminating thread with error: Invalid argument',
+  '[out#0/mpegts @ 0000019659df6b00] Nothing was written into output file, because at least one of its streams received no packets.',
+]);
+ready = false;
+p.script = (kind, encoder) => (encoder === 'h264_nvenc' ? { reason: 'failed', played: 0, afterMs: 100, error: SAID } : { afterMs: 600 });
+p.stop('skip');
+check('when it will not start for the standby picture, Automatic goes on to the next that works', await until(() => lastPlay().kind === 'standby' && lastPlay().encoder === 'h264_qsv', 25000), lastPlay());
+check('and the log has the reason ffmpeg gave', logs.some((l) => /standby failed: .*No capable devices found/.test(l)), logs.filter((l) => /standby failed/.test(l)));
+ready = true;
+p.script = () => ({ afterMs: 600 });
+
 // ---- none works ----
 works = [];
 engine.restart();
@@ -126,6 +148,21 @@ const asked = trials.length;
 set({ encoder: 'libx264' });
 check('an encoder chosen by hand is used as it is', await until(() => lastPlay().encoder === 'libx264' && engine.status.encoder === null, 25000), [lastPlay(), engine.status.encoder]);
 check('and nothing is tried for it', trials.length === asked, trials.slice(asked));
+
+// ---- chosen by hand, and it will not start for the standby picture ----
+const saidBefore = logs.filter((l) => l.startsWith('standby failed')).length;
+ready = false;
+p.script = () => ({ reason: 'failed', played: 0, afterMs: 100, error: SAID });
+set({ encoder: 'h264_nvenc' });
+p.stop('skip');
+check('one chosen by hand that will not start for the standby picture is said on the page', await until(() => /NVIDIA graphics card would not start, so nothing is going out/.test(engine.status.note), 25000), engine.status.note);
+await sleep(11000);
+check('the log says it once, not every five seconds', logs.filter((l) => l.startsWith('standby failed')).length === saidBefore + 1, logs.filter((l) => l.startsWith('standby failed')).length - saidBefore);
+check('and nothing is tried for it either', trials.length === asked, trials.slice(asked));
+ready = true;
+p.script = () => ({ afterMs: 600 });
+set({ encoder: 'libx264' });
+check('the page stops saying so once something plays', await until(() => lastPlay().kind === 'video' && engine.status.note === '', 25000), engine.status.note);
 
 // ---- a service with no picker (nothing to try with) ----
 set({ streaming: false });
