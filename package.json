@@ -1,6 +1,6 @@
 {
   "name": "rerun247",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "type": "module",
   "description": "Run a 24/7 rerun channel on Twitch from your own VODs",
