@@ -1,6 +1,8 @@
 // The loop that keeps the channel on air: pick what plays, make sure it is on disk, set the
 // title, play it, and end and restart the broadcast before Twitch's 48 hours are up.
-import { peekNext, commit, upcoming, cutDue, settleBag, tidySchedule, stillOn, forecast, guide } from './lib/planner.js';
+import { peekNext, commit, upcoming, cutDue, settleBag, tidySchedule, stillOn, forecast, guide, rotationIds } from './lib/planner.js';
+import { moveUpNext } from './lib/up-next.js';
+import { downloadText } from './lib/download-text.js';
 import { streamTarget, isRtmp, isPreview, isVideoFile, standbyResume, toolMissing } from './lib/ffargs.js';
 import { streamTitle, videoDate, videoTitle } from './lib/titles.js';
 import { sessionAgeMs, restartBefore, restartNow, plannedRestart, limitMs, nextGapSec } from './lib/session.js';
@@ -17,7 +19,7 @@ const HOUR = 3600000;
 
 // enhance: asks Twitch what to send for Enhanced Broadcasting (enhance.js); null where there is none.
 // What ffmpeg says when an encoder will not start, as against a file that will not play.
-const ENCODER_REFUSED = /opening encoder|initializing output stream|Device creation failed|No VA display|Error creating a (QSV|MFX) session|Cannot load .*(nvenc|cuda)|amfrt\d*\.dll/i;
+const ENCODER_REFUSED = /open(?:ing)? encoder|initializing output stream|Device creation failed|No VA display|Error creating a (QSV|MFX) session|Cannot load .*(nvenc|cuda)|amfrt\d*\.dll|No capable devices found|OpenEncodeSessionEx failed|InitializeEncoder failed|required nvenc API version|minimum required Nvidia driver/i;
 
 export function createEngine({ store, player, library, twitch, graphics = null, enhance = null, encoders = null, log }) {
   const { data } = store;
@@ -224,10 +226,14 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
     return standbyFile.video;
   }
 
+  // The encoder would not start for the standby picture: what the page says about it, until
+  // something plays. The log line is not written again every five seconds.
+  let refused = '';
+  let standbySaid = { text: '', at: 0 };
   // hold: the standby of a pause, which ends when the pause does and not when a video is ready.
   async function standby(note, hold = false) {
     status.state = 'standby';
-    status.note = note;
+    status.note = refused ? `${refused} ${note}` : note;
     status.current = null;
     let image = data.settings.standbyImage;
     let video = null;
@@ -246,15 +252,28 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
     if (plan && !planWorked && r.reason === 'failed' && !toolMissing(r.error)) return dropEnhanced(`the encoder would not make ${plan.tracks.length} qualities at once`, r.error);
     if (video) standbyPos = standbyResume(video, standbyPos, (r.position || standbyPos) - standbyPos, seconds);
     if (r.reason === 'failed') {
-      log(`standby failed: ${r.error}`);
+      if (r.error !== standbySaid.text || Date.now() - standbySaid.at > 5 * MIN) {
+        standbySaid = { text: r.error, at: Date.now() };
+        log(`standby failed: ${r.error}`);
+      }
       if (await nextEncoder(r.error)) return;
+      // The encoder picked in Settings will not start, so nothing at all is going out.
+      if (!toolMissing(r.error) && ENCODER_REFUSED.test(r.error || '')) {
+        refused = `${encoderName(encoderNow())} would not start, so nothing is going out. Pick another Encoder in Settings, or Automatic.`;
+        status.note = `${refused} ${note}`;
+      }
       await sleep(5000);
+    } else if (r.reason === 'ended') {
+      refused = '';
+      standbySaid = { text: '', at: 0 };
     }
   }
 
   async function playVideo(video, from, startSec) {
     status.state = 'live';
     status.note = '';
+    refused = '';
+    standbySaid = { text: '', at: 0 };
     status.current = { videoId: video.id, title: videoTitle(video), date: videoDate(video), from, position: startSec, duration: video.duration || 0, startedAt: Date.now() };
     // The tag for this video is drawn before the video starts, so its first frames carry it
     // (and not what the last video left up). Never waited for long.
@@ -444,7 +463,7 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
     if (!library.isReady(video)) {
       if (video.local) { library.fail(video, 'the file is not there'); return undefined; }
       const d = library.downloads.get(video.id);
-      return standby(`Getting "${videoTitle(video)}"${d ? ` (${Math.round(d.percent)}%)` : ''}`);
+      return standby(`Getting "${videoTitle(video)}"${d ? ` (${downloadText(d)})` : ''}`);
     }
 
     const left = Math.max(0, (video.duration || 0) - startSec) * 1000;
@@ -689,6 +708,18 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
       data.plan.queue = [videoId, ...data.plan.queue.filter((id) => id !== videoId)];
       store.save();
     },
+    // Moves a row of the Up next list (lib/up-next.js). ids: the list as the page showed it,
+    // which has to be the list as it still is.
+    moveNext: (ids, from, to) => {
+      settle();
+      const c = ctx();
+      const rows = upcoming(data.plan, c, ids.length, Date.now(), status.current);
+      if (rows.length !== ids.length || rows.some((r, i) => r.videoId !== ids[i])) return { error: 'The list has changed. Try again.' };
+      const pool = new Set(rotationIds(c.videos, c.sources, c.nowMs, c.minSec, data.plan.schedule));
+      const done = moveUpNext(data.plan, rows, from, to, (id) => pool.has(id));
+      if (done.ok) store.save();
+      return done;
+    },
     restart: () => cycle('asked for by hand'),
     // Whether Enhanced Broadcasting can be used on this machine at all.
     get canEnhance() { return !!(enhance && enhance.available); },
@@ -729,7 +760,8 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
     // For the alerts: is the stream going to Twitch, and for how long has it been sent.
     health: () => ({ toTwitch: !!player.pusher && isRtmp(player.pusher.target), pushAgeMs: status.pushStartedAt ? Date.now() - status.pushStartedAt : 0 }),
     revive: () => { status.notLiveSince = 0; return cycle('Twitch did not show the channel live'); },
-    // Plays a video now: it goes to the front of the queue and the current one is cut.
+    // Plays a video now: it goes to the front of the queue, which is ahead of everything, and
+    // the current one is cut.
     playNow: (videoId) => {
       data.plan.queue = [videoId, ...data.plan.queue.filter((id) => id !== videoId)];
       data.resume = null;

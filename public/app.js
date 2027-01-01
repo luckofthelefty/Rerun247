@@ -343,7 +343,7 @@ const FROM = { schedule: 'Scheduled', queue: 'Queued', rotation: 'Rotation', hel
 
 function readiness(item) {
   if (item.ready) return h('span', { class: 'tag tag-good' }, 'Ready');
-  if (item.percent != null) return h('span', { class: 'tag tag-warn' }, `Downloading ${Math.round(item.percent)}%`);
+  if (item.percent != null) return [h('span', { class: 'tag tag-warn' }, `Downloading ${Math.round(item.percent)}%`), item.rate ? h('div', { class: 'small text-secondary mono mt-1' }, item.rate) : null];
   if (item.error) return h('span', { class: 'tag tag-bad', title: item.error }, 'Could not download');
   return h('span', { class: 'tag' }, 'Not downloaded yet');
 }
@@ -455,7 +455,9 @@ function machineBox() {
   return machineCard;
 }
 
+let nextDrag = -1; // the row of Up next that is being dragged; the page is not drawn again under it
 function drawAir() {
+  if (nextDrag >= 0) return;
   const st = S.status;
   const cur = st.current;
   const s = S.settings;
@@ -515,16 +517,41 @@ function drawAir() {
   ));
 
   const queued = new Set(S.queue.map((q) => q.id));
-  const next = card('Up next', S.upcoming.length ? `Next ${S.upcoming.length}` : null, S.upcoming.length
-    ? table(['Title', 'Original date', 'Length', 'Approx. start', 'Source', 'State', ''], S.upcoming.map((item) => h('tr', {},
+  // A row is dragged, or stepped with its arrows, to another place. A show's episodes and the
+  // video that carries on keep theirs.
+  const movable = (item) => item.from === 'queue' || item.from === 'rotation';
+  const shown = S.upcoming.map((x) => x.id); // the list as it is drawn, which is what a row's number counts in
+  const moveNext = async (from, to) => {
+    if (to < 0 || to >= shown.length || from === to) return;
+    try { await api('/api/upnext/move', { ids: shown, from, to }); } catch (e) { toast(e.message, true); }
+    await refresh();
+  };
+  const nextRow = (item, i) => {
+    const can = movable(item);
+    const row = h('tr', { class: 'next-row', draggable: can ? 'true' : null },
+      h('td', { class: 'grip-cell' }, can ? h('span', { class: 'grip', 'aria-hidden': 'true', title: 'Drag to another place' }, icon('grip-vertical')) : null),
       h('td', {}, item.title),
       h('td', { class: 'text-secondary text-nowrap' }, niceDate(item.date)),
       h('td', { class: 'mono text-secondary' }, length(item.duration)),
       h('td', { class: 'mono text-secondary' }, clock(item.startsAt)),
       h('td', {}, h('span', { class: 'tag' }, FROM[item.from])),
       h('td', {}, readiness(item)),
-      h('td', { class: 'acts' }, queued.has(item.id) ? small('Remove', () => act('/api/queue/remove', { videoId: item.id })) : null),
-    )))
+      h('td', { class: 'acts' },
+        can ? h('span', { class: 'btn-group btn-group-sm me-1' },
+          h('button', { type: 'button', class: 'btn btn-plain', disabled: i === 0, 'aria-label': `Move ${item.title} up`, onclick: () => moveNext(i, i - 1) }, icon('chevron-up')),
+          h('button', { type: 'button', class: 'btn btn-plain', disabled: i === shown.length - 1, 'aria-label': `Move ${item.title} down`, onclick: () => moveNext(i, i + 1) }, icon('chevron-down'))) : null,
+        queued.has(item.id) ? small('Remove', () => act('/api/queue/remove', { videoId: item.id })) : null));
+    const clear = () => { for (const el of row.parentNode ? row.parentNode.children : []) el.classList.remove('over'); };
+    if (can) {
+      row.addEventListener('dragstart', (e) => { nextDrag = i; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', item.id); });
+      row.addEventListener('dragend', () => { nextDrag = -1; row.classList.remove('dragging'); clear(); drawAir(); });
+    }
+    row.addEventListener('dragover', (e) => { if (nextDrag < 0) return; e.preventDefault(); clear(); if (nextDrag !== i) row.classList.add('over'); });
+    row.addEventListener('drop', (e) => { e.preventDefault(); const was = nextDrag; nextDrag = -1; if (was >= 0) moveNext(was, i); });
+    return row;
+  };
+  const next = card('Up next', S.upcoming.length ? `Next ${S.upcoming.length}` : null, S.upcoming.length
+    ? table(['', 'Title', 'Original date', 'Length', 'Approx. start', 'Source', 'State', ''], S.upcoming.map(nextRow))
     : empty(S.counts.videos ? 'Nothing can play. Check on the Sources tab that at least one source is in the rotation.' : 'Nothing yet. Add your videos on the Sources tab.'));
 
   const recent = S.history.slice(0, 7);
@@ -546,6 +573,10 @@ function drawAir() {
       h('div', { class: 'text-warning' }, p.title),
       h('div', { class: 'small text-secondary' }, dots(p.text, `for ${length(Math.max(60, (Date.now() - p.since) / 1000))}`, S.alerts.on ? (p.told ? 'told' : 'not told yet, it may pass') : ''))))))) : null;
 
+  // The log is drawn again with everything else: it stays where it was scrolled to, on the
+  // same lines when new ones have come in above them.
+  const oldLog = $('#air .log');
+  const logAt = oldLog && oldLog.scrollTop > 0 ? { top: oldLog.scrollTop, height: oldLog.scrollHeight } : null;
   fill($('#air'),
     setupCard(),
     problems,
@@ -554,6 +585,8 @@ function drawAir() {
     h('div', { class: 'row g-3 mb-3' }, h('div', { class: 'col-lg-8' }, next), h('div', { class: 'col-lg-4' }, past)),
     log,
   );
+  const newLog = logAt && $('#air .log');
+  if (newLog) newLog.scrollTop = logAt.top + Math.max(0, newLog.scrollHeight - logAt.height);
 }
 
 // ---------- schedule ----------
@@ -775,7 +808,7 @@ function schedulePanel(show, weekday = null) {
 
   // Where it picks up, and the order of its episodes.
   const pickUp = h('div', { class: 'panel-part' }, h('div', { class: 'field-name mb-2' }, 'Next episode'), h('div', { class: 'text-secondary small' }, 'Loading the episodes'));
-  const orderPart = h('div', { class: 'panel-part adv', hidden: true });
+  const orderPart = h('div', { class: 'panel-part', hidden: true });
   api('/api/episodes', { source: show.id }).then(({ episodes, byHand }) => {
     if (!episodes.length) return;
     const pick = select(episodes.map((v, i) => [v.id, `${i + 1}. ${v.title}${v.playable ? (v.duration ? ` (${length(v.duration)})` : '') : ' (will not play)'}`]), show.next ? show.next.id : episodes[0].id, { 'aria-label': 'Next episode' });
@@ -825,6 +858,8 @@ function schedulePanel(show, weekday = null) {
       byHand ? h('button', { type: 'button', class: 'btn btn-link btn-sm p-0 mt-2', onclick: () => saveOrder([]) }, 'Go back to the order read from the titles') : null);
     orderPart.replaceChildren(fold);
     orderPart.hidden = false;
+    // Asked for by name (the show's menu, or an episode was just moved): it is brought into view.
+    if (open) fold.scrollIntoView({ block: 'nearest' });
   }).catch(() => {});
 
   const head = h('div', { class: 'd-flex gap-3 align-items-center mb-3' },
@@ -929,6 +964,7 @@ function drawSchedule() {
       h('button', { type: 'button', class: 'btn btn-sm btn-plain', 'data-bs-toggle': 'dropdown', 'aria-expanded': 'false', 'aria-label': `More for ${showLabel(x)}` }, icon('three-dots')),
       h('ul', { class: 'dropdown-menu dropdown-menu-end' },
         h('li', {}, h('button', { type: 'button', class: 'dropdown-item', disabled: !x.first || (x.next && x.next.id === x.first), onclick: async () => { await api('/api/marks', { source: x.id, videoId: x.first }).then(() => toast('Back to the first episode.'), (e) => toast(e.message, true)); await loadShows(); drawSchedule(); } }, 'Start again from the first episode')),
+        x.channel || x.count < 2 || x.count > 80 ? null : h('li', {}, h('button', { type: 'button', class: 'dropdown-item', onclick: () => { localStorage.setItem('ao:order:open', x.id); schedulePanel(x); } }, 'Change the episode order')),
         h('li', {}, h('button', { type: 'button', class: 'dropdown-item', onclick: async () => { await act('/api/sources/update', { id: x.id, rotation: !x.rotation }); await loadShows(); drawSchedule(); } }, x.rotation ? 'Take it out of the rotation' : 'Also play it in the rotation'))));
     return h('div', { class: 'col' }, h('div', { class: 'card show-card h-100' },
       h('button', { type: 'button', class: 'cover-button', onclick: () => schedulePanel(x), 'aria-label': `Schedule ${showLabel(x)}` }, cover(x)),
@@ -984,7 +1020,7 @@ function drawSchedule() {
       ? h('ul', { class: 'list-group list-group-flush' }, S.queue.map((q) => h('li', { class: 'list-group-item d-flex justify-content-between align-items-center gap-3' },
         h('div', { class: 'clip' }, h('div', { class: 'clip' }, q.title), h('div', { class: 'small text-secondary' }, dots(niceDate(q.date), length(q.duration)))),
         small('Remove', async () => { await act('/api/queue/remove', { videoId: q.id }); drawSchedule(); }))))
-      : empty('The queue is empty. Play next on the Library tab puts a video here, ahead of the rotation.'));
+      : empty('The queue is empty. Play next on the Library tab puts a video here, ahead of everything else.'));
 
   // replaceChildren writes a missing part out as the word "null", so only real parts go in.
   $('#schedule').replaceChildren(...[

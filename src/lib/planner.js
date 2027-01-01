@@ -1,5 +1,5 @@
-// What plays next: a scheduled video that is due, then the queue, then a video that was cut
-// off by a scheduled one, then the rotation.
+// What plays next: the queue (what somebody asked for by hand), then a scheduled video that
+// is due, then a video that was cut off by a scheduled one, then the rotation.
 // Pure. The plan is plain data:
 //   queue:    [videoId]                      play these next, in order
 //   schedule: [{ id, video | source, episodes, at, repeat, mode, lastFired, again, againMaxMin, shown, fill }]
@@ -302,8 +302,26 @@ function readOrder(sourceId, videos, sources) {
     else if (days[i] < days[i - 1]) earlier += 1;
   }
   if (channel || (earlier >= 2 && !later) || (earlier >= 3 && earlier > later * 2)) listed.reverse();
+  const numbered = channel ? null : byNumber(listed);
+  if (numbered) return numbered.map((v) => v.id);
   const at = new Map(listed.map((v, i) => [v.id, i]));
   return inPartOrder(listed.map((v) => v.id), videos, (v) => at.get(v.id));
+}
+
+// A playlist that numbers its own videos, wherever in the title the number is ("THE EPIC
+// FINALE - VOD - Silent Hill f - Part 4"): those videos by their numbers, or null when it is
+// not one. It is one when no title has a date, at least two have a part number, no number
+// is there twice, and at most one video has none (taken as the first part when no other
+// is). Such a playlist is often kept newest first on YouTube, which played its finale first.
+function byNumber(listed) {
+  const read = listed.map((v) => readTitle(v));
+  if (read.some((r) => r.day || (r.part && r.days))) return null;
+  const parts = read.map((r) => r.part).filter(Boolean);
+  const loose = read.length - parts.length;
+  if (parts.length < 2 || new Set(parts).size !== parts.length) return null;
+  if (loose > 1 || (loose === 1 && parts.includes(1))) return null;
+  const no = new Map(listed.map((v, i) => [v.id, read[i].part || 1]));
+  return [...listed].sort((a, b) => no.get(a.id) - no.get(b.id));
 }
 
 // Which of two videos was made first, for the rotation: lower is earlier. A channel lists its
@@ -355,7 +373,24 @@ export function peekNext(plan, ctx) {
 
 function choose(plan, ctx) {
   const { videos, nowMs, minSec = 0 } = ctx;
-  // The showing that is on plays to its last episode before anything else.
+  const showing = chooseShowing(plan, ctx);
+  // The queue is what somebody asked for by hand (Play next, Play now, !queue), so it goes
+  // ahead of everything, a showing that is waiting included. `ahead` marks a pick made while
+  // one was waiting: the showing still plays afterwards.
+  const q = (plan.queue || []).findIndex((id) => playable(videos[id], nowMs, 0));
+  if (q >= 0) return { from: 'queue', videoId: plan.queue[q], index: q, ...(showing ? { ahead: true } : {}) };
+  if (showing) return showing;
+  if (plan.held && playable(videos[plan.held.videoId], nowMs, 0)) return { from: 'held', videoId: plan.held.videoId, startSec: plan.held.position || 0 };
+  refillBag(plan, rotationIds(videos, ctx.sources, nowMs, minSec, plan.schedule), videos, ctx.order, ctx.random, 8, madeFirst(ctx.sources));
+  if (plan.bag.length) return { from: 'rotation', videoId: plan.bag[0] };
+  return null;
+}
+
+// The scheduled video that would play now: the next episode of the showing that is on, else
+// the first of a showing whose time has come. Null with neither.
+function chooseShowing(plan, ctx) {
+  const { videos, nowMs } = ctx;
+  // The showing that is on plays to its last episode before another starts.
   const part = (plan.rest || []).find((id) => playable(videos[id], nowMs, 0));
   if (part) return { from: 'schedule', videoId: part, part: true };
   const graceMs = ctx.graceMs ?? 2 * HOUR;
@@ -373,11 +408,6 @@ function choose(plan, ctx) {
     if (!ids.length || !hasRoom(plan.schedule, entry, ids, nowMs, room)) continue;
     return { ...base, ...(same ? { again } : {}), videoId: ids[0], rest: ids.slice(1), ...(mark ? { mark } : {}) };
   }
-  const q = (plan.queue || []).findIndex((id) => playable(videos[id], nowMs, 0));
-  if (q >= 0) return { from: 'queue', videoId: plan.queue[q], index: q };
-  if (plan.held && playable(videos[plan.held.videoId], nowMs, 0)) return { from: 'held', videoId: plan.held.videoId, startSec: plan.held.position || 0 };
-  refillBag(plan, rotationIds(videos, ctx.sources, nowMs, minSec, plan.schedule), videos, ctx.order, ctx.random, 8, madeFirst(ctx.sources));
-  if (plan.bag.length) return { from: 'rotation', videoId: plan.bag[0] };
   return null;
 }
 
@@ -408,8 +438,9 @@ export function commit(plan, pick) {
   } else if (pick.from === 'rotation') {
     plan.bag = plan.bag.filter((id) => id !== pick.videoId);
   }
-  // Anything but a showing is only chosen when no showing is waiting.
-  if (pick.at != null && pick.from !== 'schedule') plan.floor = pick.at;
+  // Anything but a showing or a queued video is only chosen when no showing is waiting. A
+  // queued video that went ahead of one leaves the floor alone, so the showing keeps waiting.
+  if (pick.at != null && pick.from !== 'schedule' && !pick.ahead) plan.floor = pick.at;
   plan.last = pick.videoId;
   // A video that just played from the queue or the schedule does not come straight back from the rotation.
   if (pick.from !== 'rotation' && plan.bag.length > 1) plan.bag = plan.bag.filter((id) => id !== pick.videoId);

@@ -43,8 +43,10 @@ it to the pusher. `yt-dlp` lists the channel and downloads what is about to play
     public/              the control page (Bootstrap 5, Bootstrap Icons and three fonts,
                          all vendored in public/vendor)
 
-**What plays next**, in priority order: a scheduled showing, the queue, the video a showing
-interrupted, the rotation. A showing is a video, a whole playlist, or the next episodes of a
+**What plays next**, in priority order: the queue, a scheduled showing, the video a showing
+interrupted, the rotation. The queue is what somebody asked for by hand (Play next, Play
+now, `!queue`), so it goes ahead of a showing that is due and between the episodes of one
+that is on. The showing plays after it. A showing is a video, a whole playlist, or the next episodes of a
 playlist (each playlist remembers its next episode). It runs once, every day or on chosen
 weekdays. By default it starts on its minute and the interrupted video resumes afterwards.
 The rotation skips the episodes of a playlist that has a repeating time, which keeps parts
@@ -73,9 +75,24 @@ background, one every 12 seconds (`DETAIL_GAP_MS`), and pauses for an hour after
 refusals in a row. The date shown on air is the one in the title. A stream that starts in
 the evening and runs past midnight is titled with the day it ended.
 
+A playlist that numbers its own videos plays by those numbers wherever in the title the
+number is ("THE EPIC FINALE - VOD - Silent Hill f - Part 4"), since YouTube playlists are
+often kept newest first (`byNumber` in `src/lib/planner.js`). That needs at least two
+numbered titles, no number twice, no dates in the titles and at most one video without a
+number. Only the playlist's own order is read this way. In the rotation, parts are still
+grouped by what their titles open with.
+
 A playlist's episodes can also be ordered manually. The show's panel on the Schedule page
-has an Episode order list (`source.order`). Videos added to the playlist later go to the
-end.
+has an Episode order list (`source.order`), also reached from "Change the episode order" in
+the show's menu. Videos added to the playlist later go to the end.
+
+**Moving a row of Up next** (On air, drag or the arrows; `src/lib/up-next.js`). The list
+is a forecast, so a move changes one of the two things the forecast is made from. A row
+dropped above a showing or among queued rows is queued at that place. A row dropped among
+rotation rows changes the rotation's order (`plan.bag`). A showing's episodes and the
+video that carries on after a cut keep their places, and nothing goes between two scheduled
+rows. The page sends the list it showed, and the move is refused when that is no longer
+the list.
 
 **Local recordings** play in place of the download (Sources, "Recordings you already
 have"). A file is matched to a video by the YouTube id at the end of its name. A folder set
@@ -506,6 +523,18 @@ against stand-ins.
 
 Tested on one PC (NVIDIA RTX 4060, no Intel or AMD graphics). AMD, Intel and Linux have
 only run against stand-ins.
+
+## What ffmpeg said
+
+A video or the standby picture that fails is logged with ffmpeg's own words
+(`errorText` in `src/lib/ffargs.js`). ffmpeg 8 and later end every failure with the same
+lines ("Task finished with error", "Nothing was written into output file"), and the cause
+is a few lines above them, so those closing lines are dropped and the last three of the
+rest are kept. Up to 0.2.2 the last three lines of all were kept. An NVIDIA encoder that
+would not open was then logged with no reason, was not taken as the encoder refusing
+(`ENCODER_REFUSED` in `src/engine.js` looks for "opening encoder"), Automatic did not move
+on to the next encoder, and a video that failed that way was set aside as unplayable. With
+an encoder picked by hand the page now says that it would not start.
 
 ## Stream and machine
 

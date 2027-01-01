@@ -37,6 +37,17 @@ function run(plan, fromMs, count, extra = {}) {
   return out;
 }
 
+test('a queued video that goes ahead of a waiting showing does not lose it the showing, however long it runs', () => {
+  const plan = { ...emptyPlan(), schedule: week(), queue: ['r2'] };
+  stillOn(plan, noon, 2 * HOUR);
+  // r1 (10 hours) from noon: both showings come due behind it. At ten at night the queued
+  // r2 (9 hours) goes first, and the showings of 1 pm and 3 pm still play after it.
+  commit(plan, peekNext({ ...plan, queue: [] }, ctx(noon)));
+  plan.bag = plan.bag.filter((id) => id !== 'r1');
+  const out = run(plan, noon + 10 * HOUR, 3);
+  assert.deepEqual(out, [['r2', 10], ['e1', 19], ['o1', 20]]);
+});
+
 test('nothing cuts in on a random stream, and the showings that came due play after it in order', () => {
   const plan = { ...emptyPlan(), schedule: week() };
   // Noon: nothing is due, so a random stream starts. It runs ten hours.

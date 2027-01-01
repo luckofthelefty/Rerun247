@@ -1,6 +1,6 @@
 // Runs the ffmpeg processes: one pusher for the broadcast, one feeder per video.
 import { spawn as realSpawn } from 'node:child_process';
-import { feederArgs, standbyArgs, pusherArgs, parseProbe, parseProgress, withoutKey, gpuFits } from './lib/ffargs.js';
+import { feederArgs, standbyArgs, pusherArgs, parseProbe, parseProgress, withoutKey, gpuFits, errorText } from './lib/ffargs.js';
 import { gpuVerdict, fellBehind, GPU_STRIKES, SLOW_WINDOW_MS } from './lib/gpu-try.js';
 import { streamFrom } from './fragmented.js';
 import { gateStream } from './lib/ts-gate.js';
@@ -134,7 +134,7 @@ export function createPlayer({ ffmpeg, log, getKey = () => '', spawn = realSpawn
           gone = true;
           clearTimeout(timer);
           gate.unpipe(out.child.stdin);
-          resolve({ reason, position, error: errors.slice(-3).join(' | ') });
+          resolve({ reason, position, error: errorText(errors) });
         };
         const timer = setTimeout(letGo, 1000);
         if (pusher !== out || gate.destroyed) return letGo();
@@ -176,6 +176,7 @@ export function createPlayer({ ffmpeg, log, getKey = () => '', spawn = realSpawn
           if (m && meter.feeder === no) meter[m[1] === 'fps' ? 'fps' : 'drop'] = Number(m[2]);
         } else {
           errors.push(clean(line));
+          if (errors.length > 80) errors.splice(0, 40); // a long video with a bad file can say a great deal
         }
       });
       const watch = setInterval(() => {

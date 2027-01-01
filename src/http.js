@@ -10,6 +10,7 @@ import { videoDate, videoTitle, streamTitle } from './lib/titles.js';
 import { limitMs, plannedWindow } from './lib/session.js';
 import { rankOf } from './lib/chat-commands.js';
 import { showsFor } from './lib/shows.js';
+import { speedText, leftText } from './lib/download-text.js';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff' };
 
@@ -54,7 +55,7 @@ export function createHttp({ store, engine, library, twitch, player, chat, publi
     const dl = (id) => {
       const v = data.videos[id];
       const d = library.downloads.get(id);
-      return { ready: library.isReady(v), percent: d ? d.percent : null, error: v && v.failedUntil > Date.now() ? v.error : '' };
+      return { ready: library.isReady(v), percent: d ? d.percent : null, rate: d ? [speedText(d.speed), leftText(d.eta)].filter(Boolean).join(', ') : '', error: v && v.failedUntil > Date.now() ? v.error : '' };
     };
     const ageMs = engine.age();
     return {
@@ -193,6 +194,12 @@ export function createHttp({ store, engine, library, twitch, player, chat, publi
       else if (b.front) data.plan.queue = [b.videoId, ...data.plan.queue.filter((id) => id !== b.videoId)];
       else if (!data.plan.queue.includes(b.videoId)) data.plan.queue.push(b.videoId);
       store.save();
+      return {};
+    },
+    // A row of the Up next list dragged to another place. ids is the list the page showed.
+    'POST /api/upnext/move': (b) => {
+      const done = engine.moveNext(Array.isArray(b.ids) ? b.ids.map(String).slice(0, 50) : [], Number(b.from), Number(b.to));
+      if (done.error) throw new Error(done.error);
       return {};
     },
     'POST /api/queue/remove': (b) => { data.plan.queue = data.plan.queue.filter((id) => id !== b.videoId); store.save(); return {}; },

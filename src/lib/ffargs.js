@@ -377,6 +377,18 @@ export function parseProgress(line) {
   return m ? Number(m[1]) / 1e6 : null;
 }
 
+// What ffmpeg said when it gave up, for the log and for telling an encoder that would not
+// start from a file that would not play. Its closing lines are the same whatever went wrong
+// ("Task finished with error", "Nothing was written into output file"), so they are left
+// out and the lines that name the cause are kept: the last few of those. With nothing but
+// closing lines, those are what is given.
+const CLOSING = /Task finished with error|Terminating thread with|Error sending frames to consumers|Nothing was written into output file|Could not open encoder before EOF|Conversion failed/i;
+export function errorText(lines, keep = 3) {
+  const all = (lines || []).map((line) => String(line).replace(/ @ [0-9a-f]{6,}\]/gi, ']').trim()).filter(Boolean);
+  const telling = all.filter((line) => !CLOSING.test(line));
+  return (telling.length ? telling : all).slice(-keep).join(' | ');
+}
+
 // The same text with the stream key taken out, for logs.
 export function withoutKey(text, key) {
   return key ? String(text).split(key).join('[key]') : String(text);
