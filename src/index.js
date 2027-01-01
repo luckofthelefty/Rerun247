@@ -106,6 +106,7 @@ async function shutdown() {
   chat.stop();
   publisher.stop();
   alerts.stop();
+  library.close(); // a download would carry on by itself after this process has gone
   await engine.close();
   process.exit(0);
 }

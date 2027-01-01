@@ -61,8 +61,17 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
   let autoEncoder = '';
   let freshPick = false;
   const encoderNow = (s = data.settings) => (s.encoder === AUTO ? autoEncoder || SOFTWARE : s.encoder);
+  // The log names the encoder whichever way it was chosen. Automatic writes its own line when
+  // it has tried the cards; one picked in Settings used to leave no line at all, so the log
+  // went on showing the earlier "Automatic uses" line.
+  let saidPick = '';
   async function pickEncoder(s) {
-    if (s.encoder !== AUTO) { status.encoder = null; return; }
+    if (s.encoder !== AUTO) {
+      status.encoder = null;
+      if (saidPick !== s.encoder) { saidPick = s.encoder; log(`encoder: ${encoderName(s.encoder)}, picked in Settings`); }
+      return;
+    }
+    saidPick = '';
     const fresh = freshPick && !player.pusher;
     if (fresh) freshPick = false;
     try {
@@ -463,6 +472,7 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
     if (!library.isReady(video)) {
       if (video.local) { library.fail(video, 'the file is not there'); return undefined; }
       const d = library.downloads.get(video.id);
+      if (library.paused) return standby(`Downloads are paused, so "${videoTitle(video)}" is not being fetched. Let them carry on, on this page under Broadcast.`);
       return standby(`Getting "${videoTitle(video)}"${d ? ` (${downloadText(d)})` : ''}`);
     }
 

@@ -13,6 +13,7 @@ import { videoId, channelBase, planPlaylists, undetailed, VIDEO_EXTS } from './l
 import { planCopies } from './lib/copies.js';
 import { sourceOrder } from './lib/planner.js';
 import { readFragmented } from './fragmented.js';
+import { downloadPlan, STOP_WHY } from './lib/download-plan.js';
 
 const HOUR = 3600000;
 // Between two videos asked about in the background. YouTube turns away an address that asks
@@ -26,6 +27,14 @@ const safeName = (id) => id.replace(/[^A-Za-z0-9_-]/g, '_');
 export function createLibrary({ store, ytdlp, player, log }) {
   const { data } = store;
   const downloads = new Map(); // video id -> { percent, speed (bytes a second), eta (seconds) }
+  let current = null;          // the download that is running: { id, stop } (stop: why it is being stopped)
+  const paused = () => !!data.downloadsPaused;
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  function stopDownload(why) {
+    if (!current || current.stop) return;
+    current.stop = why;
+    ytdlp.stopDownload();
+  }
   let busy = false;
 
   const source = (id) => data.sources.find((s) => s.id === id);
@@ -380,6 +389,8 @@ export function createLibrary({ store, ytdlp, player, log }) {
 
   async function fetch(v, height) {
     downloads.set(v.id, { percent: 0 });
+    const mine = { id: v.id, stop: '' };
+    current = mine;
     log(`downloading: ${v.title}`);
     try {
       let said = 0;
@@ -404,10 +415,49 @@ export function createLibrary({ store, ytdlp, player, log }) {
       v.error = '';
       log(`ready: ${v.title} (${(v.fileSize / 1e9).toFixed(1)} GB)`);
     } catch (e) {
-      fail(v, String(e.message || e));
+      // Stopped on purpose is not the video's fault: it is fetched again when it is needed.
+      if (mine.stop) log(`download stopped: ${v.title} (${STOP_WHY[mine.stop] || mine.stop})`);
+      else fail(v, String(e.message || e));
     }
     downloads.delete(v.id);
+    if (current === mine) current = null;
     store.save();
+  }
+
+  // Downloads on hold: the one that is running is stopped and none is started until they
+  // are let go again. Kept across a restart.
+  function setPaused(on) {
+    data.downloadsPaused = !!on;
+    store.save();
+    log(on ? 'downloads are paused' : 'downloads carry on');
+    if (on) stopDownload('paused');
+  }
+
+  // Deletes every download and everything part-fetched, but for the videos named (what is
+  // on air). Answers how much went.
+  async function clearDownloads(keepIds = []) {
+    const keep = new Set(keepIds);
+    stopDownload('cleared');
+    for (let i = 0; i < 50 && current; i += 1) await sleep(100); // until yt-dlp has let go of its files
+    let files = 0;
+    let bytes = 0;
+    const kept = new Set();
+    for (const v of Object.values(data.videos)) {
+      if (v.local || !v.file) continue;
+      if (keep.has(v.id)) { kept.add(basename(v.file)); continue; }
+      try { unlinkSync(v.file); } catch { /* gone */ }
+      files += 1;
+      bytes += v.fileSize || 0;
+      v.file = '';
+      v.fileSize = 0;
+    }
+    for (const f of readdirSync(store.cacheDir)) {
+      if (kept.has(f)) continue;
+      try { unlinkSync(join(store.cacheDir, f)); } catch { /* in use */ }
+    }
+    store.save();
+    log(`downloads deleted: ${files} ${files === 1 ? 'video' : 'videos'}, ${(bytes / 1e9).toFixed(1)} GB`);
+    return { files, bytes };
   }
 
   // A video that cannot be had is left out for a while, longer each time, and tried again later.
@@ -460,12 +510,15 @@ export function createLibrary({ store, ytdlp, player, log }) {
   // Called every few seconds with the videos that are coming, in order: the first one that
   // is not on disk is downloaded. One download at a time.
   async function work(wanted, settings) {
+    const can = (id) => { const v = data.videos[id]; return !!v && !v.local && !v.inside && !isReady(v) && !(v.failedUntil > Date.now()); };
+    // Looked at while a download runs too: it is stopped when another video is needed first.
+    const plan = downloadPlan({ wanted, can, current: current ? current.id : '', paused: paused() });
+    if (plan.stop) stopDownload(plan.stop);
     if (busy) return;
     busy = true;
     try {
       prune(wanted, settings.cacheMaxGB * 1e9);
-      const next = wanted.map((id) => data.videos[id]).find((v) => v && !v.local && !v.inside && !isReady(v) && !(v.failedUntil > Date.now()));
-      if (next) await fetch(next, settings.height);
+      if (plan.start) await fetch(data.videos[plan.start], settings.height);
     } finally {
       busy = false;
     }
@@ -488,5 +541,5 @@ export function createLibrary({ store, ytdlp, player, log }) {
   for (const s of data.sources) s.refreshing = false;
   scanCopies().catch((e) => log(`recordings: ${e.message}`));
 
-  return { addSource, removeSource, refresh, refreshAll, addUrl, isReady, playing, fail, retryFailed, work, downloads, cacheBytes, addCopies, updateCopies, removeCopies, scanCopies, copies, playlists: (url) => ytdlp.playlists(url), source };
+  return { addSource, removeSource, refresh, refreshAll, addUrl, isReady, playing, fail, retryFailed, work, downloads, cacheBytes, setPaused, clearDownloads, close: () => stopDownload('closing'), get paused() { return paused(); }, get downloading() { return current ? current.id : ''; }, addCopies, updateCopies, removeCopies, scanCopies, copies, playlists: (url) => ytdlp.playlists(url), source };
 }

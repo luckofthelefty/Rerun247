@@ -524,6 +524,18 @@ against stand-ins.
 Tested on one PC (NVIDIA RTX 4060, no Intel or AMD graphics). AMD, Intel and Linux have
 only run against stand-ins.
 
+## Downloads
+
+One video is downloaded at a time: the first of the coming videos that is not on disk (`library.work`, called every 8 seconds with the engine's `wanted()`). `downloadPlan` in `src/lib/download-plan.js` (pure, tested) says which download should run, and it is asked while one runs too. A download is stopped when another video is needed first (Play next, a row moved in Up next, a showing that came due) or when its own video is no longer coming. What it fetched stays on disk while the video is still wanted, and yt-dlp carries on from that file when its turn comes round. A download that is no longer wanted loses its part files at the next prune.
+
+`ytdlp.stopDownload()` ends the download's own yt-dlp and no other run. On Windows `yt-dlp.exe` unpacks itself and runs as a second process, so the stop is `taskkill /T /F` on the process the service started. A stopped download throws with `stopped: true` and the library does not count it as a failure of the video. The service stops a running download when it shuts down.
+
+The On air page has Pause downloads and Delete downloads (`POST /api/downloads { paused }`, `POST /api/downloads/clear`). Paused is kept as `downloadsPaused` in the saved state, so it holds across a restart. While it is on, a video that is on disk plays and one that is not leaves the standby picture up with a note that says why. Delete downloads removes every downloaded video and part file except the video on air and the one that is to carry on.
+
+## Pages with a Save
+
+Settings and Chat are saved as a whole. `saveBar` in `public/app.js` puts Save at the end of the page and floats it at the bottom of the window, with Discard, while `read()` answers something else than it did when the page was drawn. A page with unsaved changes is not redrawn by the three-second timer or by going to another tab and back. Settings carries its changed fields over when something on the page itself draws it again (Connect, the password). A new page with one Save uses `saveBar` and adds its name to the list under it. Dialogs keep their buttons in view and scroll their text.
+
 ## What ffmpeg said
 
 A video or the standby picture that fails is logged with ffmpeg's own words
