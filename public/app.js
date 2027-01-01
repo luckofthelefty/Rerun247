@@ -122,6 +122,39 @@ function dialog(title, body, okLabel, onOk) {
 }
 const dialogOpen = () => $('#modal').classList.contains('show');
 
+// ---------- unsaved changes ----------
+// The pages with one Save at their end (Settings, Chat). Save stands at the end of the page,
+// and floats at the bottom of the window from the first change until it is saved or put back.
+//   read()     what Save would send, as text
+//   discard()  draws the page again from what is saved
+// While a page has unsaved changes nothing draws it again by itself (show, the timer below).
+const forms = {};
+const unsaved = (name) => !!(forms[name] && forms[name].dirty);
+function saveBar(name, save, read, discard) {
+  const was = read();
+  const note = h('span', { class: 'save-note me-auto' }, 'You have unsaved changes');
+  const back = btn('Discard', () => { delete forms[name]; discard(); markUnsaved(); });
+  const bar = h('div', { class: 'save-bar' }, note, back, save);
+  const check = () => {
+    form.dirty = read() !== was;
+    bar.classList.toggle('floating', form.dirty);
+    note.hidden = !form.dirty;
+    back.hidden = !form.dirty;
+    markUnsaved();
+  };
+  const form = { dirty: false, check };
+  forms[name] = form;
+  check();
+  return bar;
+}
+// A message at the bottom of the window stands above the floating bar.
+function markUnsaved() { document.body.classList.toggle('has-save-bar', unsaved(tab)); }
+for (const name of ['settings', 'chat']) {
+  const look = () => { if (forms[name]) forms[name].check(); };
+  for (const type of ['input', 'change']) $(`#${name}`).addEventListener(type, look);
+  $(`#${name}`).addEventListener('click', () => setTimeout(look, 0)); // a row added or removed
+}
+
 function askPassword() {
   if (dialogOpen()) return;
   const pw = input({ type: 'password' });
@@ -1292,13 +1325,15 @@ const chipChain = () => (S.platform || 'linux') === 'linux';
 function drawSettings() {
   const s = S.settings;
   const f = {};
+  // Drawn again by something else on the page (Connect, a password): what was changed and not saved is kept.
+  const kept = unsaved('settings') ? forms.settings.changed() : {};
   const text = (key, label, col, attrs = {}) => { f[key] = input({ value: s[key] ?? '', ...attrs }); return field(label, f[key], col); };
   // A field that holds a file's path. In the Windows app it has a button that opens
   // Windows' own dialog; the path can still be typed.
   const filePath = (key, label, col, kind) => {
     if (!window.desktop) return text(key, label, col);
     f[key] = input({ value: s[key] ?? '' });
-    const choose = btn('Choose', async () => { const p = await window.desktop.chooseFile(kind); if (p) f[key].value = p; });
+    const choose = btn('Choose', async () => { const p = await window.desktop.chooseFile(kind); if (p) { f[key].value = p; f[key].dispatchEvent(new Event('input', { bubbles: true })); } });
     const cell = field(label, f[key], col);
     cell.append(h('div', { class: 'input-group' }, f[key], choose));
     return cell;
@@ -1361,7 +1396,7 @@ function drawSettings() {
     h('div', { class: 'col-12 small text-secondary' }, 'A time on the schedule is a time on this clock, and the date in a title is the day it was there.'),
     zoneOff ? h('div', { class: 'col-12 d-flex flex-wrap align-items-center justify-content-between gap-3' },
       h('span', { class: 'small text-warning' }, `This browser is in ${zoneText(mine)}, where it is ${timeIn(mine)}. Times on this page are shown as they are here.`),
-      small(`Use ${zoneText(mine)}`, async () => { if (await act('/api/settings', { timeZone: mine }, 'Saved.')) drawSettings(); })) : null)));
+      small(`Use ${zoneText(mine)}`, async () => { if (await act('/api/settings', { timeZone: mine }, 'Saved.')) { f.timeZone.value = mine; drawSettings(); } })) : null)));
   const au = S.auth;
   const pwCard = card('Password for this page', au.set ? 'Set' : 'None', cardBody(
     h('p', { class: 'text-secondary' }, au.fromEnv ? 'The password is set as ADMIN_PASSWORD in the compose file. Change it there.'
@@ -1420,7 +1455,7 @@ function drawSettings() {
       if (!/^https:\/\/\S+$/.test(f.alertsUrl.value.trim())) { toast('The alert address has to start with https://', true); f.alertsUrl.focus(); return; }
       body.alertsUrl = f.alertsUrl.value.trim();
     }
-    if (await act('/api/settings', body, 'Saved.')) drawSettings();
+    if (await act('/api/settings', body, 'Saved.')) { delete forms.settings; drawSettings(); }
   }, 'btn-primary');
 
   fill($('#settings'),
@@ -1479,8 +1514,15 @@ function drawSettings() {
       filePath('standbyImage', 'Picture or looping video shown while nothing is ready (a file path, optional)', hasWeb() ? 'col-md-4' : 'col-md-6', 'picture'),
       hasWeb() ? filePath('cookiesFile', 'YouTube cookies file (only if YouTube asks for a sign-in)', 'col-md-4', 'any') : null,
       hasWeb() ? text('ytdlpArgs', `Extra yt-dlp options (yt-dlp ${S.ytdlp.version || 'on the PATH'})`, 'col-md-4') : null)))),
-    h('div', { class: 'd-flex justify-content-end' }, save),
   );
+  // After the cards, since some of the fields are made along with them.
+  const values = () => Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value]));
+  const first = values();
+  $('#settings').append(saveBar('settings', save, () => JSON.stringify(values()), drawSettings));
+  forms.settings.changed = () => Object.fromEntries(Object.entries(values()).filter(([k, v]) => v !== first[k]));
+  for (const [k, v] of Object.entries(kept)) if (f[k]) f[k].value = v;
+  paintTag();
+  forms.settings.check();
   f.dateStyle.addEventListener('change', showPreview);
   showPreview();
 }
@@ -1655,6 +1697,9 @@ function drawChat() {
     : pub.error ? `The last try failed: ${pub.error}`
       : pub.lastOk ? `Last sent ${day(pub.lastOk)}.` : 'Nothing has been sent yet.';
 
+  const saved = () => JSON.stringify([on.checked, announce.checked, notes.checked, ...Object.values(f).map((el) => el.value),
+    rows.map((r) => [r.on.checked, r.names.value, r.level.value, r.cooldown.value]),
+    own.map((r) => [r.on.checked, r.names.value, r.level.value, r.cooldown.value, r.text.value])]);
   const save = btn('Save', async () => {
     const commands = {};
     for (const r of rows) commands[r.id] = { on: r.on.checked, names: r.names.value, level: r.level.value, cooldown: r.cooldown.value };
@@ -1667,7 +1712,7 @@ function drawChat() {
       scheduleUrl: f.scheduleUrl.value, publishUrl: f.publishUrl.value,
     };
     if (f.publishKey.value) body.publishKey = f.publishKey.value;
-    if (await act('/api/settings', body, 'Saved.')) { await refresh(); drawChat(); }
+    if (await act('/api/settings', body, 'Saved.')) { delete forms.chat; await refresh(); drawChat(); }
   }, 'btn-primary');
 
   $('#chat').replaceChildren(
@@ -1715,7 +1760,7 @@ function drawChat() {
             h('div', { class: 'mb-1' }, 'A built-in command\'s name cannot be reused. These are filled in when the bot answers:'),
             h('div', {}, CHAT_VALUES.map(([v, t], i) => [i ? ', ' : '', h('code', { class: 'text-body' }, v), ` ${t}`]))),
           btn('Add a command', () => addOwn({}, true)))))),
-    h('div', { class: 'd-flex justify-content-end' }, save),
+    saveBar('chat', save, saved, drawChat),
   );
 }
 
@@ -1737,7 +1782,8 @@ async function show(name) {
   if (tab === 'library') await loadVideos();
   if (tab === 'schedule') await loadShows();
   if (both) drawSources();
-  DRAW[tab]();
+  if (!unsaved(tab)) DRAW[tab]();
+  markUnsaved();
 }
 window.addEventListener('hashchange', () => show(location.hash.slice(1)));
 
@@ -1759,7 +1805,7 @@ setInterval(async () => {
   await refresh();
   if (!S || tab === 'air' || (tab === 'library' && !basicView())) return;
   const typing = document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName);
-  if (typing || dialogOpen() || panelOpen() || before === mark()) return;
+  if (typing || unsaved(tab) || dialogOpen() || panelOpen() || before === mark()) return;
   if (tab === 'schedule') await loadShows();
   // In Basic the Videos tab is the sources and the library: the sources are what changes here.
   if (tab === 'library') { drawSources(); return; }

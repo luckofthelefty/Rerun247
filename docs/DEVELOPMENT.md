@@ -532,6 +532,10 @@ One video is downloaded at a time: the first of the coming videos that is not on
 
 The On air page has Pause downloads and Delete downloads (`POST /api/downloads { paused }`, `POST /api/downloads/clear`). Paused is kept as `downloadsPaused` in the saved state, so it holds across a restart. While it is on, a video that is on disk plays and one that is not leaves the standby picture up with a note that says why. Delete downloads removes every downloaded video and part file except the video on air and the one that is to carry on.
 
+## Pages with a Save
+
+Settings and Chat are saved as a whole. `saveBar` in `public/app.js` puts Save at the end of the page and floats it at the bottom of the window, with Discard, while `read()` answers something else than it did when the page was drawn. A page with unsaved changes is not redrawn by the three-second timer or by going to another tab and back. Settings carries its changed fields over when something on the page itself draws it again (Connect, the password). A new page with one Save uses `saveBar` and adds its name to the list under it. Dialogs keep their buttons in view and scroll their text.
+
 ## What ffmpeg said
 
 A video or the standby picture that fails is logged with ffmpeg's own words
