@@ -463,6 +463,7 @@ export function createEngine({ store, player, library, twitch, graphics = null, 
     if (!library.isReady(video)) {
       if (video.local) { library.fail(video, 'the file is not there'); return undefined; }
       const d = library.downloads.get(video.id);
+      if (library.paused) return standby(`Downloads are paused, so "${videoTitle(video)}" is not being fetched. Let them carry on, on this page under Broadcast.`);
       return standby(`Getting "${videoTitle(video)}"${d ? ` (${downloadText(d)})` : ''}`);
     }
 

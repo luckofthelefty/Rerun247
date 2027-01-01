@@ -123,6 +123,7 @@ export function createHttp({ store, engine, library, twitch, player, chat, publi
       air: engine.air(),
       history: data.history.slice(0, 25),
       cache: { bytes: library.cacheBytes(), maxBytes: s.cacheMaxGB * 1e9 },
+      downloads: { paused: !!library.paused, current: library.downloading && data.videos[library.downloading] ? { ...brief(data.videos[library.downloading]), ...dl(library.downloading) } : null },
       counts: { videos: Object.keys(data.videos).length, playable: Object.values(data.videos).filter((v) => playable(v, Date.now(), s.minMinutes * 60)).length },
       logs: logs.slice(-80),
     };
@@ -201,6 +202,12 @@ export function createHttp({ store, engine, library, twitch, player, chat, publi
       const done = engine.moveNext(Array.isArray(b.ids) ? b.ids.map(String).slice(0, 50) : [], Number(b.from), Number(b.to));
       if (done.error) throw new Error(done.error);
       return {};
+    },
+    // Downloads on hold or let go, and every download deleted but what is on air.
+    'POST /api/downloads': (b) => { library.setPaused(b.paused === true); engine.nudge(); return { paused: !!library.paused }; },
+    'POST /api/downloads/clear': async () => {
+      const on = [engine.status.current && engine.status.current.videoId, data.resume && data.resume.videoId].filter(Boolean);
+      return library.clearDownloads(on);
     },
     'POST /api/queue/remove': (b) => { data.plan.queue = data.plan.queue.filter((id) => id !== b.videoId); store.save(); return {}; },
     'POST /api/schedule': (b) => {

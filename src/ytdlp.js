@@ -24,9 +24,21 @@ export function createYtdlp({ bin: firstBin, ffmpeg, getSettings, log }) {
     ];
   }
 
-  function run(args, { onLine, timeoutMs = 180000 } = {}) {
+  // Ends a yt-dlp that was started here, with whatever it started itself. The Windows
+  // yt-dlp.exe unpacks itself and runs as a second process, which outlives the first when
+  // only that one is ended.
+  function endTree(child) {
+    if (!child || child.exitCode != null) return;
+    try {
+      if (process.platform === 'win32' && child.pid) spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', () => child.kill());
+      else child.kill();
+    } catch { /* gone */ }
+  }
+
+  function run(args, { onLine, timeoutMs = 180000, onStart } = {}) {
     return new Promise((resolve) => {
       const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      if (onStart) onStart(child);
       let out = '';
       let err = '';
       let rest = '';
@@ -47,7 +59,6 @@ export function createYtdlp({ bin: firstBin, ffmpeg, getSettings, log }) {
       });
       child.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, out, err: e.code === 'ENOENT' ? 'yt-dlp is not installed. It can be added on the Sources tab.' : e.message }); });
       child.on('close', (code) => { clearTimeout(timer); resolve({ code, out: out + outRest, err: err + rest }); });
-      run.last = child;
     });
   }
 
@@ -89,6 +100,15 @@ export function createYtdlp({ bin: firstBin, ffmpeg, getSettings, log }) {
 
   const info = async (url) => readInfo(await json(['-J', '--no-playlist', url]));
 
+  // The download that is running, so that it and no other yt-dlp can be stopped.
+  let fetching = null;
+  function stopDownload() {
+    if (!fetching) return false;
+    fetching.stopped = true;
+    endTree(fetching.child);
+    return true;
+  }
+
   // Downloads one video, no taller than the stream, as H.264 when the site has it so it is
   // cheap to play. Answers with the file and the video's full details.
   // YouTube has nothing sharper to ask for (looked into 2026-12-29, when the picture was found
@@ -103,6 +123,8 @@ export function createYtdlp({ bin: firstBin, ffmpeg, getSettings, log }) {
     // is nearly all of it, so the two are shown as one number.
     let part = 0;
     let last = 0;
+    fetching = { child: null, stopped: false };
+    const mine = fetching;
     const r = await run([
       ...common(), '-f', format, '--merge-output-format', 'mp4', '--no-playlist', '--no-mtime',
       '-N', '4', '--retries', '5', '--fragment-retries', '10',
@@ -111,6 +133,7 @@ export function createYtdlp({ bin: firstBin, ffmpeg, getSettings, log }) {
       '-o', join(dir, `${name}.%(ext)s`), url,
     ], {
       timeoutMs: 0,
+      onStart: (child) => { mine.child = child; if (mine.stopped) endTree(child); },
       onLine: (line) => {
         const m = readProgress(line);
         if (m) {
@@ -123,6 +146,9 @@ export function createYtdlp({ bin: firstBin, ffmpeg, getSettings, log }) {
         else if (/ERROR/.test(line)) { lastError = line.replace(/^ERROR:\s*/, '').slice(0, 300); log(`yt-dlp: ${lastError}`); }
       },
     });
+    if (fetching === mine) fetching = null;
+    // Stopped on purpose (stopDownload): not the video's fault, and what came down is kept.
+    if (mine.stopped) throw Object.assign(new Error('the download was stopped'), { stopped: true });
     if (r.code !== 0) throw new Error(lastError || `yt-dlp stopped with code ${r.code}`);
     const files = readdirSync(dir).filter((f) => f.startsWith(`${name}.`) && !/\.(part|ytdl|tmp)$/.test(f) && !/\.f\d+\./.test(f));
     const file = files.find((f) => f.endsWith('.mp4')) || files[0];
@@ -157,6 +183,6 @@ export function createYtdlp({ bin: firstBin, ffmpeg, getSettings, log }) {
     get stale() { return stale; },
     // Another yt-dlp from now on: the one just installed.
     use(path) { bin = path; stale = null; return version(); },
-    cancel: () => { try { run.last && run.last.kill(); } catch { /* gone */ } },
+    stopDownload,
   };
 }

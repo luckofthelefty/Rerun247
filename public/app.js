@@ -341,11 +341,21 @@ function copyText(text) {
 // ---------- on air ----------
 const FROM = { schedule: 'Scheduled', queue: 'Queued', rotation: 'Rotation', held: 'Carries on' };
 
+// What is being downloaded, as one line.
+function downloadLine() {
+  const d = S.downloads;
+  if (d.paused) return h('span', { class: 'tag tag-warn' }, 'Downloads are paused');
+  if (!d.current) return h('span', { class: 'text-secondary' }, 'Nothing is downloading.');
+  const c = d.current;
+  return [h('div', { class: 'text-truncate' }, `Downloading ${c.title}`),
+    h('div', { class: 'small text-secondary mono' }, [c.percent != null ? `${Math.round(c.percent)}%` : '', c.rate].filter(Boolean).join(', '))];
+}
+
 function readiness(item) {
   if (item.ready) return h('span', { class: 'tag tag-good' }, 'Ready');
   if (item.percent != null) return [h('span', { class: 'tag tag-warn' }, `Downloading ${Math.round(item.percent)}%`), item.rate ? h('div', { class: 'small text-secondary mono mt-1' }, item.rate) : null];
   if (item.error) return h('span', { class: 'tag tag-bad', title: item.error }, 'Could not download');
-  return h('span', { class: 'tag' }, 'Not downloaded yet');
+  return h('span', { class: 'tag' }, S.downloads.paused ? 'Downloads paused' : 'Not downloaded yet');
 }
 
 // ---- the stream and the machine: figures for now, and the last hour as three small charts ----
@@ -510,9 +520,21 @@ function drawAir() {
       h('div', {}, isPreview() ? 'Preview only' : 'Watch it on this network'),
       h('div', { class: 'text-secondary' }, 'In VLC: Media, Open Network Stream, and paste this address.'),
       h('div', { class: 'd-flex align-items-center gap-2 mt-1' }, h('code', { class: 'addr text-truncate' }, previewUrl()), small('Copy', () => copyText(previewUrl()))))),
-    !hasWeb() ? null : h('div', { class: 'adv' }, h('hr'),
+    !hasWeb() ? null : h('div', {}, h('hr'),
       h('div', { class: 'd-flex justify-content-between mb-1' }, h('span', { class: 'text-secondary' }, 'Downloads on disk'), h('span', { class: 'mono' }, `${gb(S.cache.bytes)} of ${gb(S.cache.maxBytes)}`)),
-      bar(cachePct, 'bg-success', true)),
+      bar(cachePct, 'bg-success', true),
+      h('div', { class: 'mt-2' }, downloadLine()),
+      h('div', { class: 'd-flex flex-wrap gap-2 mt-2' },
+        S.downloads.paused
+          ? small('Resume downloads', () => act('/api/downloads', { paused: false }, 'Downloads carry on.'), 'btn-primary')
+          : small('Pause downloads', () => act('/api/downloads', { paused: true }, 'Downloads are paused.')),
+        twoPress('Delete downloads', 'Press again to delete', async () => {
+          const r = await act('/api/downloads/clear', {});
+          if (r) toast(r.files ? `Deleted ${r.files} ${r.files === 1 ? 'video' : 'videos'}, ${gb(r.bytes)}.` : 'Nothing to delete.');
+        })),
+      h('div', { class: 'small text-secondary mt-2' }, S.downloads.paused
+        ? 'Videos that are on disk still play. One that is not on disk waits until downloads carry on.'
+        : 'Delete downloads removes every downloaded video but the one on air. The next ones are fetched again unless downloads are paused.')),
     st.liveSince ? h('div', { class: 'adv' }, h('hr'), h('div', { class: 'd-grid' }, twoPress('Restart the broadcast', 'Press again to restart', () => act('/api/restart', {}, 'Restarting.'), 'btn-plain', ''))) : null,
   ));
 
